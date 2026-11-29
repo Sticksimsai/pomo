@@ -1,0 +1,20 @@
+services:
+  - type: web
+    name: pomo
+    runtime: node
+    region: frankfurt
+    plan: starter
+    buildCommand: npm ci && npm run build
+    startCommand: npm start
+    healthCheckPath: /healthz
+    envVars:
+      - key: NODE_VERSION
+        value: "22"
+      # RPC_URL holds your Helius key, so set it by hand in the Render dashboard
+      - key: RPC_URL
+        sync: false
+      # optional: extra hand-picked coins and coins to hide, comma-separated mints
+      - key: POMO_LIST
+        sync: false
+      - key: POMO_BLOCK
+        sync: false

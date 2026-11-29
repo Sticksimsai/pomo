@@ -1,0 +1,62 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>pomo · pick one, move on</title>
+<meta name="description" content="Pick one, move on. Pump.fun coins one at a time, just the chart. The numbers show up once you're in.">
+<link rel="icon" href="/logo.svg" type="image/svg+xml">
+<link rel="apple-touch-icon" href="/pfp.png">
+<meta property="og:title" content="pomo · pick one, move on">
+<meta property="og:description" content="Just the chart. Like it, you're in. The numbers show up after.">
+<meta property="og:image" content="/pfp.png">
+<meta name="theme-color" content="#000000">
+<link rel="stylesheet" href="./style.css">
+</head>
+<body>
+<header>
+  <a class="logo" href="/" aria-label="pomo, pick one, move on"><img src="/wordmark.svg" alt="pomo" height="22"><small>pick one, move on</small></a>
+  <button class="pill" id="bagsBtn" type="button" hidden>Bags <b id="bagsN">0</b></button>
+  <button class="pill dark" id="walletBtn" type="button">Connect</button>
+</header>
+
+<main>
+  <div class="stage">
+    <div class="stack" id="stack"><div class="empty">Loading coins…</div></div>
+  </div>
+
+  <div class="controls">
+    <div class="sizes" id="sizes" role="group" aria-label="Buy size"></div>
+    <div class="acts">
+      <div class="act"><button class="bub sm undo" id="undoBtn" type="button" aria-label="Undo last nah">
+        <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M9 14 4 9l5-5"/><path d="M4 9h10.5a5.5 5.5 0 0 1 0 11H11"/></svg></button><span>Undo</span></div>
+      <div class="act"><button class="bub md nahb" id="nahBtn" type="button" aria-label="Nah">
+        <svg viewBox="0 0 24 24" width="28" height="28" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round"><path d="M6 6l12 12M18 6 6 18"/></svg></button><span>Nah</span></div>
+      <div class="act"><button class="bub lg likeb" id="inBtn" type="button" aria-label="Like and buy">
+        <svg viewBox="0 0 24 24" width="38" height="38" fill="currentColor"><path d="M12 21s-7.5-4.6-9.6-9.3C1 8.4 3 4.5 6.8 4.5c2.2 0 3.6 1.2 5.2 3 1.6-1.8 3-3 5.2-3 3.8 0 5.8 3.9 4.4 7.2C19.5 16.4 12 21 12 21z"/></svg></button><span>Like · <b class="mono" id="inSize">0.25</b> SOL</span></div>
+      <div class="act"><button class="bub md saveb" id="saveBtn" type="button" aria-label="Save for later">
+        <svg viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linejoin="round"><path d="M6 3.5h12v17l-6-4.2-6 4.2z"/></svg></button><span>Save</span></div>
+    </div>
+    <p class="hint">Swipe → like and buy · ← nah · ↑ save. Arrow keys work too.</p>
+  </div>
+</main>
+
+<div class="sheet" id="bags" aria-hidden="true">
+  <div class="sheet-in">
+    <div class="sheet-h"><h3>Your bags</h3><button class="x" data-close type="button" aria-label="Close">×</button></div>
+    <div id="bagList"></div>
+  </div>
+</div>
+
+<div class="sheet" id="walletSheet" aria-hidden="true">
+  <div class="sheet-in">
+    <div class="sheet-h"><h3>Connect a wallet</h3><button class="x" data-close type="button" aria-label="Close">×</button></div>
+    <div class="wl" id="walletList"></div>
+  </div>
+</div>
+
+<div class="toasts" id="toasts" aria-live="polite"></div>
+<footer>Trades go straight to Pump.fun from your own wallet. Memecoins are extremely risky. Nothing here is financial advice.</footer>
+<script type="module" src="./app.js"></script>
+</body>
+</html>
