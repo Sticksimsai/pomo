@@ -196,14 +196,20 @@ async function refreshFeed() {
 }
 
 // Five-minute candles, closes only, scaled to 0..1 so the deck shows the shape and nothing else
+const MIN_POINTS = 12
 async function refreshChart(c) {
   if (!c.poolId) return
-  const o = await gt(`/pools/${c.poolId}/ohlcv/minute?aggregate=5&limit=96&currency=usd`)
-  const closes = (o?.data?.attributes?.ohlcv_list || []).map(r => [r[0], num(r[4])]).filter(x => x[1] > 0).sort((a, b) => a[0] - b[0]).map(x => x[1])
-  if (closes.length < 2) return
-  const lo = Math.min(...closes), hi = Math.max(...closes), d = hi - lo || 1
-  c.chart = closes.map(v => +((v - lo) / d).toFixed(4))
+  const closes = async agg => {
+    const o = await gt(`/pools/${c.poolId}/ohlcv/minute?aggregate=${agg}&limit=96&currency=usd`)
+    return (o?.data?.attributes?.ohlcv_list || []).map(r => [r[0], num(r[4])]).filter(x => x[1] > 0).sort((a, b) => a[0] - b[0]).map(x => x[1])
+  }
+  // five-minute candles; young coins without enough of them get one-minute candles instead
+  let v = await closes(5)
+  if (v.length < MIN_POINTS) v = await closes(1)
   c.chartAt = Date.now()
+  if (v.length < 2) return
+  const lo = Math.min(...v), hi = Math.max(...v), d = hi - lo || 1
+  c.chart = v.map(x => +((x - lo) / d).toFixed(4))
 }
 
 let busy = false, lastTokens = 0, lastFeed = 0
@@ -228,7 +234,7 @@ async function loop() {
 // ---------- API
 // The deck: identity and chart shape only. No price, market cap, volume or change.
 app.get('/api/deck', (req, res) => {
-  const coins = [...state.coins.values()].filter(c => c.chart?.length > 1)
+  const coins = [...state.coins.values()].filter(c => c.chart?.length >= MIN_POINTS)
     .map(pubCoin)
   res.json({ updated: state.updated, coins })
 })
@@ -270,7 +276,7 @@ app.get('/api/coin/:mint', async (req, res) => {
 
 // Most liked / most saved / newest launches on Pomo
 app.get('/api/top', (req, res) => {
-  const all = [...state.coins.values()].filter(c => c.chart?.length > 1).map(pubCoin)
+  const all = [...state.coins.values()].filter(c => c.chart?.length >= MIN_POINTS).map(pubCoin)
   res.json({
     liked: [...all].filter(c => c.likes).sort((a, b) => b.likes - a.likes).slice(0, 24),
     saved: [...all].filter(c => c.saves).sort((a, b) => b.saves - a.saves).slice(0, 24),
