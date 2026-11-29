@@ -33,13 +33,14 @@ coin can never end up with an image link that breaks on the next deploy. Pomo ta
 ## Which coins show up
 
 1. **Hand-picked coins**, always in the deck: `server/list.js`, or `POMO_LIST` (comma-separated mints) on the server.
-2. **Live Pump.fun feed**: the busiest SOL pairs on Pump.fun's bonding curve and on PumpSwap, refreshed every 3 minutes.
-   A coin only gets in if all of these hold:
+2. **Live Pump.fun feed**: Pump.fun's own coin lists (top by market cap and most recently traded, up to 300 candidates),
+   refreshed every 3 minutes, with GeckoTerminal's pool lists as a fallback. NSFW, banned, hidden and non-Pump (e.g. Meteora)
+   coins are skipped. A coin only gets in if all of these hold:
    - its bonding-curve account exists on-chain and is owned by the Pump.fun program (so look-alike tokens never show up)
-   - at least $25K traded in 24h, at least $15K market cap, and its pool is at least 30 minutes old
+   - at least $15K market cap, at least 30 minutes old, traded in the last hour, and at least $25K volume when Pump.fun reports it
    - it isn't on `POMO_BLOCK`
 
-   Tune with `FEED_MIN_VOL`, `FEED_MIN_MC`, `FEED_MIN_AGE` (minutes) and `FEED_MAX` (default 40). `FEED=off` shows only the
+   Tune with `FEED_MIN_VOL`, `FEED_MIN_MC`, `FEED_MIN_AGE` (minutes) and `FEED_MAX` (default 150), `FEED_ACTIVE_MIN` (default 60). `FEED=off` shows only the
    hand-picked list. `/api/status` shows how many coins are in, and how many were rejected for not being real Pump.fun coins.
 
 ## How the numbers stay hidden
@@ -55,7 +56,8 @@ calls only for coins in your bags. (Anyone can still look a coin up on Pump.fun;
    coins launched on Pomo and any self-hosted coin images then survive deploys.
 4. Optional: `POMO_LIST`, `POMO_BLOCK` and the `FEED_*` settings above.
 
-Market data comes from GeckoTerminal's free API (no key). Charts are 5-minute candles over the last 8 hours.
+Prices and stats come from DexScreener. Charts come from GeckoTerminal's free API (about 30 calls a minute), so the deck fills
+with charts gradually: about 15 coins a minute after a restart. A paid chart source would remove that limit.
 
 ## Develop
 

@@ -29,8 +29,9 @@ const FEED = process.env.FEED !== 'off'
 const RULES = {
   minVol24: +process.env.FEED_MIN_VOL || 25_000,   // USD traded in the last 24h
   minMc: +process.env.FEED_MIN_MC || 15_000,       // USD market cap
-  minAgeMin: +process.env.FEED_MIN_AGE || 30,      // minutes since the coin's pool was created
-  max: +process.env.FEED_MAX || 40,                // coins in the deck from the feed
+  minAgeMin: +process.env.FEED_MIN_AGE || 30,      // minutes since the coin was created
+  activeMin: +process.env.FEED_ACTIVE_MIN || 60,   // must have traded in the last N minutes
+  max: +process.env.FEED_MAX || 150,               // coins in the deck from the feed
 }
 
 const app = express()
@@ -163,7 +164,52 @@ const poolCoin = (p, tok, prev = {}) => {
     buys24: num(a.transactions?.h24?.buys), sells24: num(a.transactions?.h24?.sells), pricedAt: Date.now(), src: 'feed',
   }
 }
+// Candidates come from Pump.fun's own coin lists (free, hundreds of coins). GeckoTerminal's pool lists are the fallback.
+const PF = 'https://frontend-api-v3.pump.fun'
+async function pumpList(qs) {
+  const r = await fetch(`${PF}/coins?${qs}&includeNsfw=false`, { headers: { accept: 'application/json', 'user-agent': 'pomo/1.0', origin: 'https://pump.fun' }, signal: AbortSignal.timeout(12_000) })
+  if (!r.ok) throw new Error('pump.fun ' + r.status)
+  const j = await r.json(); return Array.isArray(j) ? j : []
+}
+const pfCoin = (x, prev = {}) => ({
+  ...prev, mint: x.mint, name: x.name, symbol: x.symbol, image: x.image_uri || prev.image || '',
+  mcUsd: num(x.usd_market_cap) || num(x.market_cap_usd) || prev.mcUsd || 0, vol24: num(x.volume_24h_usd) || prev.vol24 || 0,
+  priceUsd: num(x.price_usd) || prev.priceUsd || 0, createdAt: x.created_timestamp || prev.createdAt || 0,
+  // GeckoTerminal indexes a curve coin by its bonding-curve account and a graduated one by its PumpSwap pool
+  poolId: x.complete ? (x.pump_swap_pool || x.pool_address) : x.bonding_curve, dex: x.complete ? 'pumpswap' : 'pump-fun',
+  src: 'feed', pricedAt: prev.pricedAt || Date.now(),
+})
+async function refreshFeedPump() {
+  const now = Date.now(), seen = new Map()
+  const lists = ['sort=market_cap&order=DESC', 'sort=last_trade_timestamp&order=DESC']
+  for (const q of lists) for (let off = 0; off < 300; off += 50) {
+    const rows = await pumpList(`offset=${off}&limit=50&${q}`)
+    for (const x of rows) {
+      const mc = num(x.usd_market_cap) || num(x.market_cap_usd), age = (now - (x.created_timestamp || now)) / 6e4, idle = (now - (x.last_trade_timestamp || 0)) / 6e4
+      if (x.program !== 'pump' || x.nsfw || x.is_banned || x.hidden || x.security_verdict?.verdict === 'deny') continue
+      if (BLOCK.has(x.mint) || mc < RULES.minMc || age < RULES.minAgeMin || idle > RULES.activeMin) continue
+      if (x.volume_24h_usd != null && num(x.volume_24h_usd) < RULES.minVol24) continue
+      seen.set(x.mint, x)
+    }
+    if (rows.length < 50) break
+  }
+  if (!seen.size) throw new Error('pump.fun lists returned nothing usable')
+  const real = new Set(await isPumpCoin([...seen.keys()]))
+  state.rejected = seen.size - real.size
+  state.rejectedSample = [...seen.values()].filter(x => !real.has(x.mint)).slice(0, 8).map(x => ({ mint: x.mint, symbol: x.symbol }))
+  const picked = [...seen.values()].filter(x => real.has(x.mint)).sort((a, b) => (num(b.usd_market_cap) || 0) - (num(a.usd_market_cap) || 0)).slice(0, RULES.max)
+  state.feed = new Set(picked.map(x => x.mint))
+  for (const x of picked) if (!listed().includes(x.mint)) state.coins.set(x.mint, pfCoin(x, state.coins.get(x.mint)))
+  for (const m of [...state.coins.keys()]) if (!keep().has(m)) state.coins.delete(m)
+  state.feedAt = Date.now(); state.feedError = null; state.feedSource = 'pump.fun'
+}
 async function refreshFeed() {
+  try { return await refreshFeedPump() } catch (e) { state.feedError = 'pump.fun list: ' + e.message }
+  return refreshFeedGT()
+}
+async function refreshFeedGT() {
+  state.feedSource = 'geckoterminal'
+
   const found = new Map()
   let failed = 0
   for (const dex of ['pump-fun', 'pumpswap']) {
@@ -205,8 +251,9 @@ async function refreshChart(c) {
     return (o?.data?.attributes?.ohlcv_list || []).map(r => [r[0], num(r[4])]).filter(x => x[1] > 0).sort((a, b) => a[0] - b[0]).map(x => x[1])
   }
   // five-minute candles; young coins without enough of them get one-minute candles instead
-  let v = await closes(5)
-  if (v.length < MIN_POINTS) v = await closes(1)
+  const young = c.createdAt && Date.now() - c.createdAt < 8 * 3600e3
+  let v = await closes(young ? 1 : 5)
+  if (!young && v.length < MIN_POINTS) v = await closes(1)
   c.chartAt = Date.now()
   if (v.length < 2) return
   const lo = Math.min(...v), hi = Math.max(...v), d = hi - lo || 1
@@ -233,7 +280,7 @@ async function loop() {
     }
     if (Date.now() - lastTokens > 30_000) { lastTokens = Date.now(); await refreshTokens().catch(e => { state.error = e.message }) }
     // charts: anything never drawn first, then the stalest, at most every few minutes per coin
-    const due = [...state.coins.values()].filter(c => Date.now() - (c.chartAt || 0) > 600_000).sort((a, b) => (a.chartAt || 0) - (b.chartAt || 0)).slice(0, 2)
+    const due = [...state.coins.values()].filter(c => Date.now() - (c.chartAt || 0) > 900_000).sort((a, b) => ((a.chartAt ? 1 : 0) - (b.chartAt ? 1 : 0)) || ((a.chartAt || 0) - (b.chartAt || 0)) || ((b.mcUsd || 0) - (a.mcUsd || 0))).slice(0, 2)
     for (const c of due) await refreshChart(c).catch(e => { state.error = e.message })
     state.updated = Date.now(); state.error = null
   } catch (e) { state.error = e.message; console.warn('loop', e.message) }
@@ -377,7 +424,7 @@ app.post('/api/swipe', (req, res) => {
 })
 
 app.get('/api/status', (req, res) => res.json({
-  listed: listed().length, feed: FEED ? state.feed.size : 'off', rules: RULES, rejectedNotPump: state.rejected, rejectedSample: state.rejectedSample || [], feedAt: state.feedAt, feedError: state.feedError,
+  listed: listed().length, feed: FEED ? state.feed.size : 'off', feedSource: state.feedSource, rules: RULES, rejectedNotPump: state.rejected, rejectedSample: state.rejectedSample || [], feedAt: state.feedAt, feedError: state.feedError,
   tracked: state.coins.size, charted: [...state.coins.values()].filter(c => c.chart).length,
   solUsd: state.solUsd, updated: state.updated, error: state.error,
 }))
