@@ -51,7 +51,7 @@ let gtAt = 0
 const wait = ms => new Promise(r => setTimeout(r, ms))
 async function gt(p, tries = 2) {
   for (let i = 0; i < tries; i++) {
-    const gap = 2300 - (Date.now() - gtAt)
+    const gap = 3200 - (Date.now() - gtAt)
     if (gap > 0) await wait(gap)
     gtAt = Date.now()
     const r = await fetch(GT + p, { headers: { accept: 'application/json', 'user-agent': 'pomo/1.0' }, signal: AbortSignal.timeout(12_000) })
@@ -109,10 +109,22 @@ async function refreshTokens() {
       })
     }
   }
+  await refreshSol()
+}
+
+// SOL price from Jupiter (keeps GeckoTerminal's limited calls for charts), with GeckoTerminal as a fallback
+let solAt = 0
+async function refreshSol() {
+  if (state.solUsd && Date.now() - solAt < 60_000) return
+  try {
+    const r = await fetch(`https://lite-api.jup.ag/price/v3?ids=${WSOL}`, { signal: AbortSignal.timeout(8000) })
+    const v = num((await r.json())?.[WSOL]?.usdPrice)
+    if (v) { state.solUsd = v; solAt = Date.now(); return }
+  } catch {}
   const sp = await gt(`/simple/networks/solana/token_price/${WSOL}`, 1).catch(() => null)
   const prices = sp?.data?.attributes?.token_prices || {}
-  const s = num(prices[WSOL] ?? Object.values(prices)[0]) // the API can return the key in a different case
-  if (s) state.solUsd = s
+  const v = num(prices[WSOL] ?? Object.values(prices)[0])
+  if (v) { state.solUsd = v; solAt = Date.now() }
 }
 
 // ---------- live Pump.fun feed
@@ -141,10 +153,11 @@ const poolCoin = (p, tok, prev = {}) => {
 }
 async function refreshFeed() {
   const found = new Map()
+  let failed = 0
   for (const dex of ['pump-fun', 'pumpswap']) {
     for (const page of [1, 2]) {
       const j = await gt(`/dexes/${dex}/pools?sort=h24_volume_usd_desc&page=${page}&include=base_token`).catch(e => { state.feedError = e.message; return null })
-      if (!j?.data) continue
+      if (!j?.data) { failed++; continue }
       const toks = new Map((j.included || []).filter(x => x.type === 'token').map(x => [x.id, x.attributes]))
       for (const p of j.data) {
         const tok = toks.get(p.relationships?.base_token?.data?.id), a = p.attributes
@@ -156,7 +169,7 @@ async function refreshFeed() {
       }
     }
   }
-  if (!found.size) return
+  if (!found.size) throw new Error(state.feedError || 'no candidates')
   const real = new Set(await isPumpCoin([...found.keys()]))
   state.rejected = found.size - real.size
   state.rejectedSample = [...found.keys()].filter(m => !real.has(m)).slice(0, 8).map(m => ({ mint: m, symbol: found.get(m).tok.symbol }))
@@ -165,10 +178,10 @@ async function refreshFeed() {
   if (ratios.length && !state.solUsd) state.solUsd = ratios[Math.floor(ratios.length / 2)]
   const picked = [...found.values()].filter(x => real.has(x.tok.address))
     .sort((x, y) => num(y.p.attributes.volume_usd?.h24) - num(x.p.attributes.volume_usd?.h24)).slice(0, RULES.max)
-  state.feed = new Set(picked.map(x => x.tok.address))
+  state.feed = failed && state.feed.size ? new Set([...state.feed, ...picked.map(x => x.tok.address)].slice(0, RULES.max)) : new Set(picked.map(x => x.tok.address))
   for (const { p, tok } of picked) if (!listed().includes(tok.address)) state.coins.set(tok.address, poolCoin(p, tok, state.coins.get(tok.address)))
   for (const m of [...state.coins.keys()]) if (!keep().has(m)) state.coins.delete(m)
-  state.feedAt = Date.now(); state.feedError = null
+  state.feedAt = Date.now(); state.feedError = failed ? `${failed} of 4 pages failed, kept what loaded` : null
 }
 
 // Five-minute candles, closes only, scaled to 0..1 so the deck shows the shape and nothing else
@@ -187,10 +200,14 @@ async function loop() {
   if (busy) return
   busy = true
   try {
-    if (FEED && Date.now() - lastFeed > 180_000) { lastFeed = Date.now(); await refreshFeed().catch(e => { state.feedError = e.message; console.warn('feed', e.message) }) }
+    // feed every 3 minutes; after a failure, try again in about a minute
+    if (FEED && Date.now() - lastFeed > 180_000) {
+      lastFeed = Date.now()
+      await refreshFeed().catch(e => { state.feedError = e.message; lastFeed = Date.now() - 120_000; console.warn('feed', e.message) })
+    }
     if (Date.now() - lastTokens > 30_000) { lastTokens = Date.now(); await refreshTokens() }
     // charts: anything never drawn first, then the stalest, at most every few minutes per coin
-    const due = [...state.coins.values()].filter(c => Date.now() - (c.chartAt || 0) > 150_000).sort((a, b) => (a.chartAt || 0) - (b.chartAt || 0)).slice(0, 2)
+    const due = [...state.coins.values()].filter(c => Date.now() - (c.chartAt || 0) > 300_000).sort((a, b) => (a.chartAt || 0) - (b.chartAt || 0)).slice(0, 2)
     for (const c of due) await refreshChart(c).catch(e => { state.error = e.message })
     state.updated = Date.now(); state.error = null
   } catch (e) { state.error = e.message; console.warn('loop', e.message) }
