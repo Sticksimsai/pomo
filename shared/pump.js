@@ -83,5 +83,22 @@ async function sellAuto(conn, { mint, owner, rawAmount, slippageBps }) {
   try { return await buildPumpSell(conn, { mint, owner, rawAmount, slippageBps }) }
   catch (e) { if (!e.graduated) throw e; return buildPumpPoolSell(conn, { poolId: poolOf(mint), owner, rawAmount, slippageBps }) }
 }
-return { buildPumpBuy, buildPumpSell, buildPumpPoolBuy, buildPumpPoolSell, buyAuto, sellAuto, poolOf }
+// New coin on Pump.fun, with an optional dev buy in the same transaction. The mint keypair signs here; the wallet signs after.
+async function buildPumpLaunch(conn, { mintKeypair, owner, name, symbol, uri, devSol = 0 }) {
+  const user = new PublicKey(owner), mint = mintKeypair.publicKey, sdk = new OnlinePumpSdk(conn)
+  const global = await sdk.fetchGlobal()
+  let ixs
+  if (devSol > 0) {
+    const feeConfig = await sdk.fetchFeeConfig().catch(() => null)
+    const solAmount = new BN(Math.round(devSol * 1e9))
+    const amount = getBuyTokenAmountFromSolAmount({ global, feeConfig, mintSupply: null, bondingCurve: null, amount: solAmount })
+    ixs = await PUMP_SDK.createV2AndBuyInstructions({ global, mint, name, symbol, uri, creator: user, user, amount, solAmount, mayhemMode: false })
+  } else {
+    ixs = [await PUMP_SDK.createV2Instruction({ mint, name, symbol, uri, creator: user, user, mayhemMode: false })]
+  }
+  const tx = await toTx(conn, user, ixs, 450_000)
+  tx.sign([mintKeypair])
+  return tx
+}
+return { buildPumpBuy, buildPumpSell, buildPumpPoolBuy, buildPumpPoolSell, buyAuto, sellAuto, poolOf, buildPumpLaunch }
 }

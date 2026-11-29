@@ -1,11 +1,11 @@
 // Wallet connection and Pump.fun trades for Pomo (Solana mainnet).
 // Transactions are built with Pump's SDK, signed in the user's wallet and sent through /api/rpc.
-import { Connection, PublicKey } from '@solana/web3.js'
+import { Connection, PublicKey, Keypair } from '@solana/web3.js'
 import { getWallets } from '@wallet-standard/app'
 import * as PumpSdk from '@pump-fun/pump-sdk'
 import * as PumpSwapSdk from '@pump-fun/pump-sdk/swap'
 import { makePump } from '../shared/pump.js'
-const { buyAuto, sellAuto } = makePump(PumpSdk, PumpSwapSdk)
+const { buyAuto, sellAuto, buildPumpLaunch } = makePump(PumpSdk, PumpSwapSdk)
 
 export const conn = new Connection(location.origin + '/api/rpc', { commitment: 'confirmed', disableRetryOnRateLimit: true })
 const CHAIN = 'solana:mainnet'
@@ -103,4 +103,12 @@ export async function sell(mint, rawAmount, onStatus) {
   need(); onStatus?.('build')
   const b = await sellAuto(conn, { mint, owner: address(), rawAmount, slippageBps: 800 })
   return signSend(b.transactions, onStatus)
+}
+
+// New coin on Pump.fun. The mint keypair is made in the browser and never leaves it.
+export const newMint = () => Keypair.generate()
+export async function launch({ mintKeypair, name, symbol, uri, devSol }, onStatus) {
+  need(); onStatus?.('build')
+  const tx = await buildPumpLaunch(conn, { mintKeypair, owner: address(), name, symbol, uri, devSol })
+  return signSend([tx], onStatus)
 }

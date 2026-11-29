@@ -14,6 +14,22 @@
 Trades go straight to Pump.fun from the user's own wallet (Phantom, Solflare, Backpack or any Wallet Standard wallet):
 the bonding curve while a coin is on it, its PumpSwap pool after it graduates. Pomo takes no fee.
 
+## Pages
+
+- **Swipe** (`/`): the deck. On desktop, an "up next" list (names and chart shapes only), your session and your bags sit either side.
+- **The room** (`/top`): most liked, most saved and coins launched on Pomo, with the community like / nah / save counts. Still no numbers.
+- **Launch** (`/launch`): create a coin on Pump.fun from your own wallet, with an optional first buy in the same transaction.
+  Live preview of how it shows up in the deck. The coin's website is set to its Pomo coin page.
+- **Coin page** (`/coin/<address>`): one coin, shareable. Like / nah / save from there; numbers unlock once you hold it.
+- **Bags** (`/bags`): everything you hold with live numbers, your saved coins and your activity (buys, sells, launches).
+- **How it works** (`/about`).
+
+## Launching
+
+Image and details go to Pump.fun's own IPFS upload, the same one pump.fun uses. If that upload fails, Pomo hosts them itself,
+but only when `DATA_DIR` points at a persistent disk; without one the launch stops before anything is created on-chain, so a
+coin can never end up with an image link that breaks on the next deploy. Pomo takes no fee on launches or trades.
+
 ## Which coins show up
 
 1. **Hand-picked coins**, always in the deck: `server/list.js`, or `POMO_LIST` (comma-separated mints) on the server.
@@ -35,7 +51,9 @@ calls only for coins in your bags. (Anyone can still look a coin up on Pump.fun;
 
 1. New Blueprint from this repo (`render.yaml`), or any Node 20+ host. No database needed.
 2. Set `RPC_URL` to your Helius mainnet URL in the dashboard. It's used for wallet trades and the on-chain coin check.
-3. Optional: `POMO_LIST`, `POMO_BLOCK`, the `FEED_*` settings above, and `TALLY_FILE` if you attach a disk.
+3. Recommended: attach a 1 GB disk (mount path `/var/data`) and set `DATA_DIR=/var/data`. Like / nah / save counts, the list of
+   coins launched on Pomo and any self-hosted coin images then survive deploys.
+4. Optional: `POMO_LIST`, `POMO_BLOCK` and the `FEED_*` settings above.
 
 Market data comes from GeckoTerminal's free API (no key). Charts are 5-minute candles over the last 8 hours.
 

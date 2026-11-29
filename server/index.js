@@ -5,6 +5,7 @@
 // calls once you are in a coin.
 import express from 'express'
 import fs from 'node:fs'
+import crypto from 'node:crypto'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { LIST } from './list.js'
@@ -34,7 +35,8 @@ const RULES = {
 
 const app = express()
 app.disable('x-powered-by')
-app.use(express.json({ limit: '200kb' }))
+const smallJson = express.json({ limit: '200kb' })
+app.use((req, res, next) => req.path === '/api/metadata' ? next() : smallJson(req, res, next))
 
 const hits = new Map()
 const limited = (key, max, ms) => {
@@ -64,11 +66,20 @@ const num = v => Number(v) || 0
 
 const state = { coins: new Map(), feed: new Set(), solUsd: 0, updated: 0, error: null, feedAt: 0, feedError: null, rejected: 0 }
 const asked = new Map() // mint -> last time someone holding it asked for stats, so those prices stay fresh
-const keep = () => new Set([...listed(), ...state.feed, ...[...asked].filter(([, t]) => Date.now() - t < 5 * 60_000).map(([m]) => m)].filter(m => !BLOCK.has(m)))
+const launchedRecent = () => launches.filter(l => Date.now() - l.at < 3 * 864e5).map(l => l.mint)
+const keep = () => new Set([...listed(), ...state.feed, ...launchedRecent(), ...[...asked].filter(([, t]) => Date.now() - t < 5 * 60_000).map(([m]) => m)].filter(m => !BLOCK.has(m)))
 
 // ---------- swipe tallies: likes (counted once a buy confirms), nahs and saves.
 // Kept in memory and saved to a small file. On Render the file resets on each deploy unless a disk is attached (TALLY_FILE).
-const TALLY_FILE = process.env.TALLY_FILE || path.join(root, 'data', 'tallies.json')
+// DATA_DIR keeps tallies, launches and self-hosted coin metadata. On Render attach a disk and point DATA_DIR at it,
+// otherwise these reset on every deploy.
+const DATA_DIR = process.env.DATA_DIR || path.join(root, 'data')
+fs.mkdirSync(path.join(DATA_DIR, 'meta'), { recursive: true })
+const TALLY_FILE = process.env.TALLY_FILE || path.join(DATA_DIR, 'tallies.json')
+const LAUNCH_FILE = path.join(DATA_DIR, 'launches.json')
+let launches = [] // coins launched through Pomo: { mint, name, symbol, image, creator, sig, at }
+try { launches = JSON.parse(fs.readFileSync(LAUNCH_FILE, 'utf8')) } catch {}
+const saveLaunches = () => fs.writeFile(LAUNCH_FILE, JSON.stringify(launches.slice(0, 500)), () => {})
 let tallies = {}
 try { tallies = JSON.parse(fs.readFileSync(TALLY_FILE, 'utf8')) } catch {}
 let tallyDirty = false
@@ -84,7 +95,7 @@ const tallyOf = m => ({ likes: tallies[m]?.r || 0, nahs: tallies[m]?.l || 0, sav
 async function refreshTokens() {
   const ok = keep()
   for (const m of [...state.coins.keys()]) if (!ok.has(m)) state.coins.delete(m)
-  const mints = [...new Set([...listed(), ...[...asked].filter(([, t]) => Date.now() - t < 5 * 60_000).map(([m]) => m)])].filter(m => !BLOCK.has(m))
+  const mints = [...new Set([...listed(), ...launchedRecent(), ...[...asked].filter(([, t]) => Date.now() - t < 5 * 60_000).map(([m]) => m)])].filter(m => !BLOCK.has(m))
   for (let i = 0; i < mints.length; i += 30) {
     const j = await gt(`/tokens/multi/${mints.slice(i, i + 30).join(',')}?include=top_pools`)
     const pools = new Map((j.included || []).filter(x => x.type === 'pool').map(x => [x.id, x]))
@@ -218,7 +229,7 @@ async function loop() {
 // The deck: identity and chart shape only. No price, market cap, volume or change.
 app.get('/api/deck', (req, res) => {
   const coins = [...state.coins.values()].filter(c => c.chart?.length > 1)
-    .map(c => ({ mint: c.mint, name: c.name, symbol: c.symbol, image: c.image, chart: c.chart, ...tallyOf(c.mint) }))
+    .map(pubCoin)
   res.json({ updated: state.updated, coins })
 })
 
@@ -233,6 +244,107 @@ app.get('/api/stats/:mint', (req, res) => {
     buys24: c.buys24, sells24: c.sells24, createdAt: c.createdAt, graduated: !/pump-?fun$/i.test(c.dex || ''),
     solUsd: state.solUsd, pricedAt: c.pricedAt,
   })
+})
+
+const pubCoin = c => ({ mint: c.mint, name: c.name, symbol: c.symbol, image: c.image, chart: c.chart || [], ...tallyOf(c.mint),
+  launched: launches.some(l => l.mint === c.mint) })
+
+// One coin by address, for the coin page. Identity, chart shape and tallies only: numbers stay behind /api/stats.
+// Unknown coins are looked up once, and only real Pump.fun coins are added.
+app.get('/api/coin/:mint', async (req, res) => {
+  const m = req.params.mint
+  if (!B58.test(m) || BLOCK.has(m)) return res.status(404).json({ error: 'not found' })
+  let c = state.coins.get(m)
+  if (!c) {
+    if (limited('lookup:' + ip(req), 20, 60_000)) return res.status(429).json({ error: 'rate limited' })
+    try {
+      if (!(await isPumpCoin([m])).length) return res.status(404).json({ error: 'Not a Pump.fun coin' })
+      asked.set(m, Date.now()); lastTokens = 0
+      await refreshTokens(); c = state.coins.get(m)
+      if (c && !c.chart) await refreshChart(c).catch(() => {})
+    } catch (e) { return res.status(502).json({ error: 'Lookup failed, try again' }) }
+  }
+  if (!c) return res.status(404).json({ error: 'not found' })
+  res.json(pubCoin(c))
+})
+
+// Most liked / most saved / newest launches on Pomo
+app.get('/api/top', (req, res) => {
+  const all = [...state.coins.values()].filter(c => c.chart?.length > 1).map(pubCoin)
+  res.json({
+    liked: [...all].filter(c => c.likes).sort((a, b) => b.likes - a.likes).slice(0, 24),
+    saved: [...all].filter(c => c.saves).sort((a, b) => b.saves - a.saves).slice(0, 24),
+    launches: launches.slice(0, 24).map(l => ({ ...l, ...(state.coins.get(l.mint) ? pubCoin(state.coins.get(l.mint)) : tallyOf(l.mint)) })),
+    totals: Object.values(tallies).reduce((a, t) => ({ likes: a.likes + (t.r || 0), nahs: a.nahs + (t.l || 0), saves: a.saves + (t.u || 0) }), { likes: 0, nahs: 0, saves: 0 }),
+  })
+})
+
+// ---------- launching
+// Metadata goes to Pump.fun's own IPFS upload first (what pump.fun itself uses), and is hosted here if that fails.
+const xLink = v => {
+  v = String(v || '').trim(); if (!v) return ''
+  if (!/^https?:\/\//i.test(v)) v = 'https://' + v
+  try {
+    const u = new URL(v), h = u.hostname.toLowerCase().replace(/^(www|mobile|m)\./, ''), p = u.pathname.replace(/\/+$/, '')
+    if ((h === 'x.com' || h === 'twitter.com') && /^\/[A-Za-z0-9_]/.test(p)) return ('https://x.com' + p).slice(0, 200)
+  } catch {}
+  return null
+}
+const base = req => (process.env.BASE_URL || `${req.headers['x-forwarded-proto'] || req.protocol}://${req.headers.host}`).replace(/\/$/, '')
+app.post('/api/metadata', express.json({ limit: '4mb' }), async (req, res) => {
+  if (limited('meta:' + ip(req), 10, 3600_000)) return res.status(429).json({ error: 'Too many uploads, try again later' })
+  const b = req.body || {}
+  const name = String(b.name || '').trim().slice(0, 32), symbol = String(b.symbol || '').trim().toUpperCase().replace(/[^A-Z0-9]/g, '').slice(0, 10)
+  if (!name || !symbol) return res.status(400).json({ error: 'Name and ticker are required' })
+  if (!B58.test(b.mint || '')) return res.status(400).json({ error: 'Missing coin address' })
+  const m = /^data:(image\/(png|jpeg|gif|webp));base64,(.+)$/.exec(b.image || '')
+  if (!m) return res.status(400).json({ error: 'Add an image: PNG, JPG, GIF or WEBP' })
+  const image = Buffer.from(m[3], 'base64'), mime = m[1]
+  if (image.length > 2_000_000) return res.status(400).json({ error: 'Image must be under 2 MB' })
+  const twitter = xLink(b.twitter)
+  if (twitter === null) return res.status(400).json({ error: 'The X link has to be an x.com or twitter.com link' })
+  const description = String(b.description || '').trim().slice(0, 500), website = `${base(req)}/coin/${b.mint}`
+  // 1. Pump.fun's IPFS upload
+  try {
+    const fd = new FormData()
+    fd.append('file', new Blob([image], { type: mime }), 'image.' + m[2])
+    for (const [k, v] of Object.entries({ name, symbol, description, twitter, telegram: '', website, showName: 'true' })) fd.append(k, v)
+    const r = await fetch('https://pump.fun/api/ipfs', { method: 'POST', body: fd, signal: AbortSignal.timeout(20_000) })
+    const j = r.ok ? await r.json() : null
+    if (j?.metadataUri) return res.json({ uri: j.metadataUri, image: j.metadata?.image || '', host: 'ipfs' })
+  } catch {}
+  // 2. hosted here, only with a persistent disk (DATA_DIR), so a coin's image and details never vanish on a redeploy
+  if (!process.env.DATA_DIR) return res.status(502).json({ error: 'Could not upload the image to Pump.fun. Nothing was launched, try again in a minute.' })
+  const id = crypto.randomBytes(9).toString('base64url'), dir = path.join(DATA_DIR, 'meta')
+  fs.writeFileSync(path.join(dir, id + '.img'), image)
+  const meta = { name, symbol, description, image: `${base(req)}/m/${id}.img`, showName: true, createdOn: base(req), twitter: twitter || undefined, website, _mime: mime }
+  fs.writeFileSync(path.join(dir, id + '.json'), JSON.stringify(meta))
+  res.json({ uri: `${base(req)}/m/${id}.json`, image: meta.image, host: 'pomo' })
+})
+app.get('/m/:file', (req, res) => {
+  const f = /^([A-Za-z0-9_-]{6,20})\.(json|img)$/.exec(req.params.file)
+  if (!f) return res.status(404).end()
+  try {
+    const meta = JSON.parse(fs.readFileSync(path.join(DATA_DIR, 'meta', f[1] + '.json'), 'utf8'))
+    res.set('cache-control', 'public, max-age=31536000, immutable')
+    if (f[2] === 'json') { const { _mime, ...pub } = meta; return res.json(pub) }
+    res.type(meta._mime).send(fs.readFileSync(path.join(DATA_DIR, 'meta', f[1] + '.img')))
+  } catch { res.status(404).end() }
+})
+// The app reports a confirmed launch; it is recorded only once the coin is on Pump.fun on-chain
+app.post('/api/launched', async (req, res) => {
+  const { mint, sig, name, symbol, image, creator } = req.body || {}
+  if (![mint, creator].every(v => B58.test(v || ''))) return res.status(400).json({ error: 'bad request' })
+  let ok = false
+  for (let i = 0; i < 6 && !ok; i++) { verified.delete(mint); ok = (await isPumpCoin([mint]).catch(() => [])).length > 0; if (!ok) await wait(2000) }
+  if (!ok) return res.status(400).json({ error: 'Coin not found on Pump.fun yet' })
+  if (!launches.some(l => l.mint === mint)) {
+    launches.unshift({ mint, sig: String(sig || '').slice(0, 100), name: String(name || '').slice(0, 32), symbol: String(symbol || '').slice(0, 10),
+      image: /^https:\/\//.test(image || '') ? String(image).slice(0, 300) : '', creator, at: Date.now() })
+    saveLaunches()
+  }
+  lastTokens = 0
+  res.json({ ok: true })
 })
 
 // One tally per visitor, coin and direction per day. r = like (sent after a buy confirms), l = nah, u = save.
@@ -273,7 +385,7 @@ app.post('/api/rpc', async (req, res) => {
 app.get('/healthz', (req, res) => res.json({ ok: true, coins: state.coins.size }))
 
 app.use(express.static(path.join(root, 'dist'), { index: 'index.html', maxAge: '1h' }))
-app.get(/^\/(?!api).*/, (req, res) => res.sendFile(path.join(root, 'dist', 'index.html')))
+app.get(/^\/(?!api|m\/).*/, (req, res) => res.sendFile(path.join(root, 'dist', 'index.html')))
 
 app.listen(PORT, () => {
   console.log(`pomo on :${PORT}, ${listed().length} hand-picked coins, live feed ${FEED ? 'on' : 'off'}`)

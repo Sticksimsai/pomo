@@ -13,40 +13,69 @@
 <meta name="theme-color" content="#000000">
 <link rel="stylesheet" href="./style.css">
 </head>
-<body>
-<header>
-  <a class="logo" href="/" aria-label="pomo, pick one, move on"><img src="/wordmark.svg" alt="pomo" height="22"><small>pick one, move on</small></a>
-  <button class="pill" id="bagsBtn" type="button" hidden>Bags <b id="bagsN">0</b></button>
+<body data-page="swipe">
+<header class="top">
+  <a class="logo" href="/" data-link aria-label="pomo, pick one, move on"><img src="/wordmark.svg" alt="pomo" height="26"><small>pick one, move on</small></a>
+  <nav class="nav" aria-label="Main">
+    <a href="/" data-link data-nav="swipe">Swipe</a>
+    <a href="/top" data-link data-nav="top">The room</a>
+    <a href="/launch" data-link data-nav="launch">Launch</a>
+    <a href="/bags" data-link data-nav="bags">Bags <b id="bagsN" hidden>0</b></a>
+    <a href="/about" data-link data-nav="about">How it works</a>
+  </nav>
+  <a class="pill go-l" href="/launch" data-link>+ Launch</a>
   <button class="pill dark" id="walletBtn" type="button">Connect</button>
 </header>
 
 <main>
-  <div class="stage">
-    <div class="stack" id="stack"><div class="empty">Loading coins…</div></div>
-  </div>
-
-  <div class="controls">
-    <div class="sizes" id="sizes" role="group" aria-label="Buy size"></div>
-    <div class="acts">
-      <div class="act"><button class="bub sm undo" id="undoBtn" type="button" aria-label="Undo last nah">
-        <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M9 14 4 9l5-5"/><path d="M4 9h10.5a5.5 5.5 0 0 1 0 11H11"/></svg></button><span>Undo</span></div>
-      <div class="act"><button class="bub md nahb" id="nahBtn" type="button" aria-label="Nah">
-        <svg viewBox="0 0 24 24" width="28" height="28" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round"><path d="M6 6l12 12M18 6 6 18"/></svg></button><span>Nah</span></div>
-      <div class="act"><button class="bub lg likeb" id="inBtn" type="button" aria-label="Like and buy">
-        <svg viewBox="0 0 24 24" width="38" height="38" fill="currentColor"><path d="M12 21s-7.5-4.6-9.6-9.3C1 8.4 3 4.5 6.8 4.5c2.2 0 3.6 1.2 5.2 3 1.6-1.8 3-3 5.2-3 3.8 0 5.8 3.9 4.4 7.2C19.5 16.4 12 21 12 21z"/></svg></button><span>Like · <b class="mono" id="inSize">0.25</b> SOL</span></div>
-      <div class="act"><button class="bub md saveb" id="saveBtn" type="button" aria-label="Save for later">
-        <svg viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linejoin="round"><path d="M6 3.5h12v17l-6-4.2-6 4.2z"/></svg></button><span>Save</span></div>
+  <!-- swipe -->
+  <section class="page" id="page-swipe">
+    <div class="swipe-l">
+      <aside class="side left">
+        <h4>Up next</h4>
+        <div id="upNext"></div>
+        <p class="mute small">Names and shapes only. That's the point.</p>
+      </aside>
+      <div class="center">
+        <div class="stage"><div class="stack" id="stack"></div></div>
+        <div class="controls">
+          <div class="sizes" data-sizes role="group" aria-label="Buy size"></div>
+          <div class="acts">
+            <div class="act"><button class="bub sm undo" id="undoBtn" type="button" aria-label="Undo last nah">
+              <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M9 14 4 9l5-5"/><path d="M4 9h10.5a5.5 5.5 0 0 1 0 11H11"/></svg></button><span>Undo</span></div>
+            <div class="act"><button class="bub md nahb" id="nahBtn" type="button" aria-label="Nah">
+              <svg viewBox="0 0 24 24" width="28" height="28" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round"><path d="M6 6l12 12M18 6 6 18"/></svg></button><span>Nah</span></div>
+            <div class="act"><button class="bub lg likeb" id="inBtn" type="button" aria-label="Like and buy">
+              <svg viewBox="0 0 24 24" width="38" height="38" fill="currentColor"><path d="M12 21s-7.5-4.6-9.6-9.3C1 8.4 3 4.5 6.8 4.5c2.2 0 3.6 1.2 5.2 3 1.6-1.8 3-3 5.2-3 3.8 0 5.8 3.9 4.4 7.2C19.5 16.4 12 21 12 21z"/></svg></button><span>Like · <b class="mono" data-insize>0.25</b> SOL</span></div>
+            <div class="act"><button class="bub md saveb" id="saveBtn" type="button" aria-label="Save for later">
+              <svg viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linejoin="round"><path d="M6 3.5h12v17l-6-4.2-6 4.2z"/></svg></button><span>Save</span></div>
+          </div>
+          <p class="hint">Swipe → like and buy · ← nah · ↑ save · Z to undo</p>
+        </div>
+      </div>
+      <aside class="side right">
+        <h4>This session</h4>
+        <div class="sess" id="sess"></div>
+        <h4>Holding</h4>
+        <div id="sideBags"></div>
+        <a class="promo" href="/launch" data-link><b class="disp">launch a coin</b><span>Straight onto Pump.fun and into the deck.</span></a>
+      </aside>
     </div>
-    <p class="hint">Swipe → like and buy · ← nah · ↑ save. Arrow keys work too.</p>
-  </div>
+  </section>
+  <section class="page wrap" id="page-top" hidden></section>
+  <section class="page wrap" id="page-launch" hidden></section>
+  <section class="page wrap" id="page-coin" hidden></section>
+  <section class="page wrap" id="page-bags" hidden></section>
+  <section class="page wrap" id="page-about" hidden></section>
 </main>
 
-<div class="sheet" id="bags" aria-hidden="true">
-  <div class="sheet-in">
-    <div class="sheet-h"><h3>Your bags</h3><button class="x" data-close type="button" aria-label="Close">×</button></div>
-    <div id="bagList"></div>
-  </div>
-</div>
+<nav class="tabbar" aria-label="Main">
+  <a href="/" data-link data-nav="swipe"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"><rect x="6" y="3" width="12" height="17" rx="3"/><path d="M3 7v11M21 7v11"/></svg>Swipe</a>
+  <a href="/top" data-link data-nav="top"><svg viewBox="0 0 24 24" fill="currentColor"><path d="M12 21s-7.5-4.6-9.6-9.3C1 8.4 3 4.5 6.8 4.5c2.2 0 3.6 1.2 5.2 3 1.6-1.8 3-3 5.2-3 3.8 0 5.8 3.9 4.4 7.2C19.5 16.4 12 21 12 21z"/></svg>Room</a>
+  <a href="/launch" data-link data-nav="launch" class="tb-go"><span><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round"><path d="M12 5v14M5 12h14"/></svg></span>Launch</a>
+  <a href="/bags" data-link data-nav="bags"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"><path d="M5 8h14l-1 12H6z"/><path d="M9 8V6a3 3 0 0 1 6 0v2"/></svg>Bags</a>
+  <a href="/about" data-link data-nav="about"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="12" cy="12" r="9"/><path d="M12 11v6M12 7.5v.5"/></svg>About</a>
+</nav>
 
 <div class="sheet" id="walletSheet" aria-hidden="true">
   <div class="sheet-in">
@@ -54,9 +83,8 @@
     <div class="wl" id="walletList"></div>
   </div>
 </div>
-
 <div class="toasts" id="toasts" aria-live="polite"></div>
-<footer>Trades go straight to Pump.fun from your own wallet. Memecoins are extremely risky. Nothing here is financial advice.</footer>
+<footer class="foot">Trades go straight to Pump.fun from your own wallet. Memecoins are extremely risky. Nothing here is financial advice.</footer>
 <script type="module" src="./app.js"></script>
 </body>
 </html>
