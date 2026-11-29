@@ -168,7 +168,7 @@ const poolCoin = (p, tok, prev = {}) => {
 const PF = 'https://frontend-api-v3.pump.fun'
 async function pumpList(qs) {
   const r = await fetch(`${PF}/coins?${qs}&includeNsfw=false`, { headers: { accept: 'application/json', 'user-agent': 'pomo/1.0', origin: 'https://pump.fun' }, signal: AbortSignal.timeout(12_000) })
-  if (!r.ok) throw new Error('pump.fun ' + r.status)
+  if (!r.ok) throw new Error('pump.fun ' + r.status + ' ' + (await r.text().catch(() => '')).slice(0, 120).replace(/\s+/g, ' '))
   const j = await r.json(); return Array.isArray(j) ? j : []
 }
 const pfCoin = (x, prev = {}) => ({
@@ -204,7 +204,7 @@ async function refreshFeedPump() {
   state.feedAt = Date.now(); state.feedError = null; state.feedSource = 'pump.fun'
 }
 async function refreshFeed() {
-  try { return await refreshFeedPump() } catch (e) { state.feedError = 'pump.fun list: ' + e.message }
+  try { const r = await refreshFeedPump(); state.pumpError = null; return r } catch (e) { state.pumpError = e.message; console.warn('pump.fun list', e.message) }
   return refreshFeedGT()
 }
 async function refreshFeedGT() {
@@ -424,7 +424,7 @@ app.post('/api/swipe', (req, res) => {
 })
 
 app.get('/api/status', (req, res) => res.json({
-  listed: listed().length, feed: FEED ? state.feed.size : 'off', feedSource: state.feedSource, rules: RULES, rejectedNotPump: state.rejected, rejectedSample: state.rejectedSample || [], feedAt: state.feedAt, feedError: state.feedError,
+  listed: listed().length, feed: FEED ? state.feed.size : 'off', feedSource: state.feedSource, pumpError: state.pumpError, rules: RULES, rejectedNotPump: state.rejected, rejectedSample: state.rejectedSample || [], feedAt: state.feedAt, feedError: state.feedError,
   tracked: state.coins.size, charted: [...state.coins.values()].filter(c => c.chart).length,
   solUsd: state.solUsd, updated: state.updated, error: state.error,
 }))
