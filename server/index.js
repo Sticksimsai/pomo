@@ -91,33 +91,34 @@ setInterval(() => {
 const voted = new Map() // ip|mint|dir -> day, so one visitor cannot stack a tally
 const tallyOf = m => ({ likes: tallies[m]?.r || 0, nahs: tallies[m]?.l || 0, saves: tallies[m]?.u || 0 })
 
-// Fresh prices for the hand-picked coins and for any coin someone is holding
+// Prices and stats for every tracked coin come from DexScreener (generous rate limit, 30 coins per call), which leaves
+// GeckoTerminal's small free allowance for charts and the feed.
+const DS = 'https://api.dexscreener.com/tokens/v1/solana/'
 async function refreshTokens() {
   const ok = keep()
   for (const m of [...state.coins.keys()]) if (!ok.has(m)) state.coins.delete(m)
-  const mints = [...new Set([...listed(), ...launchedRecent(), ...[...asked].filter(([, t]) => Date.now() - t < 5 * 60_000).map(([m]) => m)])].filter(m => !BLOCK.has(m))
+  const mints = [...ok]
   for (let i = 0; i < mints.length; i += 30) {
-    const j = await gt(`/tokens/multi/${mints.slice(i, i + 30).join(',')}?include=top_pools`)
-    const pools = new Map((j.included || []).filter(x => x.type === 'pool').map(x => [x.id, x]))
-    for (const t of j.data || []) {
-      const a = t.attributes, mint = a.address
-      if (!mints.includes(mint)) continue
-      const top = (t.relationships?.top_pools?.data || []).map(p => pools.get(p.id)).filter(Boolean)
-      // prefer the coin's own Pump.fun market (curve or PumpSwap) for the chart
-      const pool = top.find(p => /pump/i.test(p.relationships?.dex?.data?.id || '')) || top[0]
+    const chunk = mints.slice(i, i + 30)
+    const r = await fetch(DS + chunk.join(','), { headers: { accept: 'application/json' }, signal: AbortSignal.timeout(10_000) })
+    if (!r.ok) throw new Error('dexscreener ' + r.status)
+    const pairs = await r.json()
+    for (const mint of chunk) {
+      const mine = (Array.isArray(pairs) ? pairs : []).filter(p => p.baseToken?.address === mint)
+      // the coin's own Pump.fun market first (curve or PumpSwap), SOL-quoted, then the deepest pool
+      const pick = mine.filter(p => /^pump/i.test(p.dexId) && p.quoteToken?.address === WSOL).sort((a, b) => (b.liquidity?.usd || 0) - (a.liquidity?.usd || 0))[0]
+        || mine.sort((a, b) => (b.liquidity?.usd || 0) - (a.liquidity?.usd || 0))[0]
+      if (!pick) continue
       const prev = state.coins.get(mint) || {}
       state.coins.set(mint, {
-        ...prev, mint, name: a.name, symbol: a.symbol,
-        image: a.image_url && !/missing/.test(a.image_url) ? a.image_url : '',
-        priceUsd: num(a.price_usd), mcUsd: num(a.market_cap_usd) || num(a.fdv_usd), vol24: num(a.volume_usd?.h24),
-        // with no pool listed, fall back to the coin's canonical PumpSwap pool
-        poolId: pool?.attributes?.address || prev.poolId || canonicalPumpPoolPda(new PublicKey(mint)).toBase58(),
-        dex: pool?.relationships?.dex?.data?.id || prev.dex || 'pumpswap',
-        createdAt: Date.parse(pool?.attributes?.pool_created_at) || prev.createdAt || 0,
-        chg24: num(pool?.attributes?.price_change_percentage?.h24), chg1: num(pool?.attributes?.price_change_percentage?.h1),
-        buys24: num(pool?.attributes?.transactions?.h24?.buys), sells24: num(pool?.attributes?.transactions?.h24?.sells),
-        pricedAt: Date.now(),
+        ...prev, mint, name: prev.name || pick.baseToken.name, symbol: prev.symbol || pick.baseToken.symbol,
+        image: prev.image || pick.info?.imageUrl || '',
+        priceUsd: num(pick.priceUsd), mcUsd: num(pick.marketCap) || num(pick.fdv), vol24: num(pick.volume?.h24),
+        poolId: prev.poolId || pick.pairAddress, dex: pick.dexId, createdAt: prev.createdAt || pick.pairCreatedAt || 0,
+        chg1: num(pick.priceChange?.h1), chg24: num(pick.priceChange?.h24),
+        buys24: num(pick.txns?.h24?.buys), sells24: num(pick.txns?.h24?.sells), pricedAt: Date.now(),
       })
+      if (!state.solUsd && num(pick.priceNative)) state.solUsd = num(pick.priceUsd) / num(pick.priceNative)
     }
   }
   await refreshSol()
@@ -212,6 +213,14 @@ async function refreshChart(c) {
   c.chart = v.map(x => +((x - lo) / d).toFixed(4))
 }
 
+// Snapshot of coins and charts, so a restart picks up where it left off instead of re-fetching every chart
+const SNAP = path.join(DATA_DIR, 'snapshot.json')
+try {
+  const snap = JSON.parse(fs.readFileSync(SNAP, 'utf8'))
+  if (Date.now() - snap.at < 6 * 3600e3) { for (const c of snap.coins) state.coins.set(c.mint, c); state.feed = new Set(snap.feed); state.solUsd = snap.solUsd || 0 }
+} catch {}
+setInterval(() => fs.writeFile(SNAP, JSON.stringify({ at: Date.now(), coins: [...state.coins.values()], feed: [...state.feed], solUsd: state.solUsd }), () => {}), 60_000)
+
 let busy = false, lastTokens = 0, lastFeed = 0
 async function loop() {
   if (busy) return
@@ -222,9 +231,9 @@ async function loop() {
       lastFeed = Date.now()
       await refreshFeed().catch(e => { state.feedError = e.message; lastFeed = Date.now() - 120_000; console.warn('feed', e.message) })
     }
-    if (Date.now() - lastTokens > 30_000) { lastTokens = Date.now(); await refreshTokens() }
+    if (Date.now() - lastTokens > 30_000) { lastTokens = Date.now(); await refreshTokens().catch(e => { state.error = e.message }) }
     // charts: anything never drawn first, then the stalest, at most every few minutes per coin
-    const due = [...state.coins.values()].filter(c => Date.now() - (c.chartAt || 0) > 300_000).sort((a, b) => (a.chartAt || 0) - (b.chartAt || 0)).slice(0, 2)
+    const due = [...state.coins.values()].filter(c => Date.now() - (c.chartAt || 0) > 600_000).sort((a, b) => (a.chartAt || 0) - (b.chartAt || 0)).slice(0, 2)
     for (const c of due) await refreshChart(c).catch(e => { state.error = e.message })
     state.updated = Date.now(); state.error = null
   } catch (e) { state.error = e.message; console.warn('loop', e.message) }
