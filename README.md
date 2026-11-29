@@ -56,8 +56,9 @@ calls only for coins in your bags. (Anyone can still look a coin up on Pump.fun;
    coins launched on Pomo and any self-hosted coin images then survive deploys.
 4. Optional: `POMO_LIST`, `POMO_BLOCK` and the `FEED_*` settings above.
 
-Prices and stats come from DexScreener. Charts come from GeckoTerminal's free API (about 30 calls a minute), so the deck fills
-with charts gradually: about 15 coins a minute after a restart. A paid chart source would remove that limit.
+Prices and stats come from DexScreener. Charts and pool lists come from CoinGecko's on-chain API when `CHART_API_KEY` is set
+(a paid key is detected automatically and the request rate follows your plan; a Demo key works too, more slowly). Without a key
+Pomo falls back to GeckoTerminal's free API, about 30 calls a minute. `/api/status` shows which source and plan are in use.
 
 ## Develop
 

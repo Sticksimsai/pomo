@@ -49,18 +49,37 @@ const limited = (key, max, ms) => {
 const ip = req => (req.headers['x-forwarded-for'] || req.socket.remoteAddress || '').split(',')[0].trim()
 
 // ---------- GeckoTerminal (free, no key, about 30 calls a minute per IP), so calls are spaced out
-const GT = 'https://api.geckoterminal.com/api/v2/networks/solana'
+// Chart and pool data: CoinGecko's on-chain API when CHART_API_KEY is set (same data as GeckoTerminal, with a real rate
+// limit), otherwise GeckoTerminal's free keyless API (about 30 calls a minute, shared by IP).
+const CG_KEY = (process.env.CHART_API_KEY || '').trim()
+const cg = { mode: CG_KEY ? 'checking' : 'free', base: 'https://api.geckoterminal.com/api/v2/networks/solana', headers: {}, gapMs: 3200, rpm: 0, error: null }
+async function setupCoinGecko() {
+  if (!CG_KEY) return
+  // a paid key answers on pro-api; a Demo key only on api.coingecko.com
+  try {
+    const r = await fetch('https://pro-api.coingecko.com/api/v3/key', { headers: { 'x-cg-pro-api-key': CG_KEY, accept: 'application/json' }, signal: AbortSignal.timeout(10_000) })
+    if (r.ok) {
+      const j = await r.json(); const rpm = num(j.api_key_rate_limit_request_per_minute) || num(j.rate_limit_request_per_minute) || 500
+      Object.assign(cg, { mode: 'pro', plan: j.plan, rpm, base: 'https://pro-api.coingecko.com/api/v3/onchain/networks/solana', headers: { 'x-cg-pro-api-key': CG_KEY }, gapMs: Math.ceil(60_000 / (rpm * .7)) })
+      return
+    }
+  } catch (e) { cg.error = e.message }
+  const r = await fetch('https://api.coingecko.com/api/v3/ping', { headers: { 'x-cg-demo-api-key': CG_KEY }, signal: AbortSignal.timeout(10_000) }).catch(() => null)
+  if (r?.ok) Object.assign(cg, { mode: 'demo', rpm: 100, base: 'https://api.coingecko.com/api/v3/onchain/networks/solana', headers: { 'x-cg-demo-api-key': CG_KEY }, gapMs: 1500 })
+  else Object.assign(cg, { mode: 'free', error: 'CHART_API_KEY was not accepted by CoinGecko' })
+}
+const GT_FREE = 'https://api.geckoterminal.com/api/v2/networks/solana'
 let gtAt = 0
 const wait = ms => new Promise(r => setTimeout(r, ms))
 async function gt(p, tries = 2) {
   for (let i = 0; i < tries; i++) {
-    const gap = 3200 - (Date.now() - gtAt)
+    const gap = cg.gapMs - (Date.now() - gtAt)
     if (gap > 0) await wait(gap)
     gtAt = Date.now()
-    const r = await fetch(GT + p, { headers: { accept: 'application/json', 'user-agent': 'pomo/1.0' }, signal: AbortSignal.timeout(12_000) })
+    const r = await fetch(cg.base + p, { headers: { accept: 'application/json', 'user-agent': 'pomo/1.0', ...cg.headers }, signal: AbortSignal.timeout(12_000) })
     if (r.ok) return r.json()
-    if (r.status !== 429 || i === tries - 1) throw new Error('geckoterminal ' + r.status)
-    await wait(9000)
+    if (r.status !== 429 || i === tries - 1) throw new Error((cg.mode === 'free' ? 'geckoterminal ' : 'coingecko ') + r.status)
+    await wait(cg.mode === 'pro' ? 2000 : 9000)
   }
 }
 const num = v => Number(v) || 0
@@ -208,12 +227,13 @@ async function refreshFeed() {
   return refreshFeedGT()
 }
 async function refreshFeedGT() {
-  state.feedSource = 'geckoterminal'
+  state.feedSource = cg.mode === 'free' ? 'geckoterminal' : 'coingecko'
 
   const found = new Map()
   let failed = 0
+  const pages = cg.mode === 'pro' ? 10 : cg.mode === 'demo' ? 3 : 2
   for (const dex of ['pump-fun', 'pumpswap']) {
-    for (const page of [1, 2]) {
+    for (let page = 1; page <= pages; page++) {
       const j = await gt(`/dexes/${dex}/pools?sort=h24_volume_usd_desc&page=${page}&include=base_token`).catch(e => { state.feedError = e.message; return null })
       if (!j?.data) { failed++; continue }
       const toks = new Map((j.included || []).filter(x => x.type === 'token').map(x => [x.id, x.attributes]))
@@ -239,7 +259,7 @@ async function refreshFeedGT() {
   state.feed = failed && state.feed.size ? new Set([...state.feed, ...picked.map(x => x.tok.address)].slice(0, RULES.max)) : new Set(picked.map(x => x.tok.address))
   for (const { p, tok } of picked) if (!listed().includes(tok.address)) state.coins.set(tok.address, poolCoin(p, tok, state.coins.get(tok.address)))
   for (const m of [...state.coins.keys()]) if (!keep().has(m)) state.coins.delete(m)
-  state.feedAt = Date.now(); state.feedError = failed ? `${failed} of 4 pages failed, kept what loaded` : null
+  state.feedAt = Date.now(); state.feedError = failed ? `${failed} of ${pages * 2} pages failed, kept what loaded` : null
 }
 
 // Five-minute candles, closes only, scaled to 0..1 so the deck shows the shape and nothing else
@@ -280,7 +300,7 @@ async function loop() {
     }
     if (Date.now() - lastTokens > 30_000) { lastTokens = Date.now(); await refreshTokens().catch(e => { state.error = e.message }) }
     // charts: anything never drawn first, then the stalest, at most every few minutes per coin
-    const due = [...state.coins.values()].filter(c => Date.now() - (c.chartAt || 0) > 900_000).sort((a, b) => ((a.chartAt ? 1 : 0) - (b.chartAt ? 1 : 0)) || ((a.chartAt || 0) - (b.chartAt || 0)) || ((b.mcUsd || 0) - (a.mcUsd || 0))).slice(0, 2)
+    const due = [...state.coins.values()].filter(c => Date.now() - (c.chartAt || 0) > (cg.mode === 'pro' ? 300_000 : 900_000)).sort((a, b) => ((a.chartAt ? 1 : 0) - (b.chartAt ? 1 : 0)) || ((a.chartAt || 0) - (b.chartAt || 0)) || ((b.mcUsd || 0) - (a.mcUsd || 0))).slice(0, cg.mode === 'pro' ? 12 : 2)
     for (const c of due) await refreshChart(c).catch(e => { state.error = e.message })
     state.updated = Date.now(); state.error = null
   } catch (e) { state.error = e.message; console.warn('loop', e.message) }
@@ -424,7 +444,7 @@ app.post('/api/swipe', (req, res) => {
 })
 
 app.get('/api/status', (req, res) => res.json({
-  listed: listed().length, feed: FEED ? state.feed.size : 'off', feedSource: state.feedSource, pumpError: state.pumpError, rules: RULES, rejectedNotPump: state.rejected, rejectedSample: state.rejectedSample || [], feedAt: state.feedAt, feedError: state.feedError,
+  listed: listed().length, feed: FEED ? state.feed.size : 'off', feedSource: state.feedSource, chartData: { source: cg.mode === 'free' ? 'geckoterminal (free)' : 'coingecko ' + cg.mode, plan: cg.plan, rpm: cg.rpm || 30, error: cg.error }, pumpError: state.pumpError, rules: RULES, rejectedNotPump: state.rejected, rejectedSample: state.rejectedSample || [], feedAt: state.feedAt, feedError: state.feedError,
   tracked: state.coins.size, charted: [...state.coins.values()].filter(c => c.chart).length,
   solUsd: state.solUsd, updated: state.updated, error: state.error,
 }))
@@ -453,4 +473,4 @@ app.listen(PORT, () => {
   console.log(`pomo on :${PORT}, ${listed().length} hand-picked coins, live feed ${FEED ? 'on' : 'off'}`)
   if (!process.env.RPC_URL) console.warn('RPC_URL not set: using the public mainnet RPC, which is slow and rate limited')
 })
-loop(); setInterval(loop, 7000)
+setupCoinGecko().catch(e => { cg.error = e.message }).finally(() => { console.log('chart data:', cg.mode, cg.plan || '', cg.rpm || ''); loop(); setInterval(loop, 7000) })
