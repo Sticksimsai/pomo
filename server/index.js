@@ -110,7 +110,8 @@ async function refreshTokens() {
     }
   }
   const sp = await gt(`/simple/networks/solana/token_price/${WSOL}`, 1).catch(() => null)
-  const s = num(sp?.data?.attributes?.token_prices?.[WSOL])
+  const prices = sp?.data?.attributes?.token_prices || {}
+  const s = num(prices[WSOL] ?? Object.values(prices)[0]) // the API can return the key in a different case
   if (s) state.solUsd = s
 }
 
@@ -158,6 +159,10 @@ async function refreshFeed() {
   if (!found.size) return
   const real = new Set(await isPumpCoin([...found.keys()]))
   state.rejected = found.size - real.size
+  state.rejectedSample = [...found.keys()].filter(m => !real.has(m)).slice(0, 8).map(m => ({ mint: m, symbol: found.get(m).tok.symbol }))
+  // SOL price from the pools themselves (USD price / SOL price), in case the price lookup comes back empty
+  const ratios = [...found.values()].map(({ p }) => num(p.attributes.base_token_price_usd) / num(p.attributes.base_token_price_native_currency)).filter(x => x > 1 && x < 10_000).sort((a, b) => a - b)
+  if (ratios.length && !state.solUsd) state.solUsd = ratios[Math.floor(ratios.length / 2)]
   const picked = [...found.values()].filter(x => real.has(x.tok.address))
     .sort((x, y) => num(y.p.attributes.volume_usd?.h24) - num(x.p.attributes.volume_usd?.h24)).slice(0, RULES.max)
   state.feed = new Set(picked.map(x => x.tok.address))
@@ -228,7 +233,7 @@ app.post('/api/swipe', (req, res) => {
 })
 
 app.get('/api/status', (req, res) => res.json({
-  listed: listed().length, feed: FEED ? state.feed.size : 'off', rules: RULES, rejectedNotPump: state.rejected, feedAt: state.feedAt, feedError: state.feedError,
+  listed: listed().length, feed: FEED ? state.feed.size : 'off', rules: RULES, rejectedNotPump: state.rejected, rejectedSample: state.rejectedSample || [], feedAt: state.feedAt, feedError: state.feedError,
   tracked: state.coins.size, charted: [...state.coins.values()].filter(c => c.chart).length,
   solUsd: state.solUsd, updated: state.updated, error: state.error,
 }))
