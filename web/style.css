@@ -267,7 +267,7 @@ a.btn{text-decoration:none;color:inherit}.btn.ghost{color:#fff}.btn.go{color:#00
 
 /* about */
 .hero{display:grid;justify-items:start;gap:18px;padding:30px 0 40px}
-.hero-wm{height:44px}.hero h1{font-size:clamp(52px,10vw,120px);line-height:.9;margin:0}
+.hero-wm{height:auto}.hero h1{font-size:clamp(52px,10vw,120px);line-height:.9;margin:0}
 .hero p{font-size:19px;color:var(--mute);max-width:32em;margin:0}
 .row2{display:flex;gap:10px;flex-wrap:wrap}.row2 .btn{flex:none;padding:0 24px;display:inline-grid}
 .three{display:grid;grid-template-columns:repeat(3,1fr);gap:12px;margin:10px 0 40px}
@@ -293,3 +293,82 @@ a.btn{text-decoration:none;color:inherit}.btn.ghost{color:#fff}.btn.go{color:#00
   body{padding-bottom:70px}.foot{display:none}
   .center{min-height:calc(100dvh - 150px)}
 }
+
+/* ---------- motion ---------- */
+/* drifting background: faint grid and two slow green glows */
+.bgfx{position:fixed;inset:0;z-index:-1;pointer-events:none;overflow:hidden}
+.bgfx::before{content:"";position:absolute;inset:-120px;background-image:linear-gradient(rgba(255,255,255,.028) 1px,transparent 1px),linear-gradient(90deg,rgba(255,255,255,.028) 1px,transparent 1px);background-size:64px 64px;animation:gridDrift 24s linear infinite;mask-image:radial-gradient(ellipse at 50% 40%,#000 30%,transparent 75%);-webkit-mask-image:radial-gradient(ellipse at 50% 40%,#000 30%,transparent 75%)}
+.bgfx i{position:absolute;width:640px;height:640px;border-radius:50%;background:radial-gradient(circle,rgba(43,255,136,.13),rgba(43,255,136,0) 65%)}
+.bgfx .o1{left:-160px;top:10%;animation:orb1 18s ease-in-out infinite alternate}
+.bgfx .o2{right:-180px;bottom:-10%;animation:orb2 22s ease-in-out infinite alternate}
+@keyframes gridDrift{to{transform:translate(64px,64px)}}
+@keyframes orb1{to{transform:translate(220px,140px) scale(1.15)}}
+@keyframes orb2{to{transform:translate(-200px,-160px) scale(1.2)}}
+
+/* ticker tape */
+.tape{overflow:hidden;border-block:1px solid var(--line);margin:0 0 10px;-webkit-mask-image:linear-gradient(90deg,transparent,#000 6%,#000 94%,transparent);mask-image:linear-gradient(90deg,transparent,#000 6%,#000 94%,transparent)}
+.tape-in{display:inline-flex;gap:30px;padding:9px 0;white-space:nowrap;animation:tape 60s linear infinite}
+.tape-in span{display:inline-flex;align-items:center;gap:8px;font-size:13px;color:var(--mute)}.tape-in b{color:#fff;font:600 13px "JetBrains Mono",monospace}
+.tape-in .tl{display:inline-flex;align-items:center;gap:4px;font-style:normal;color:var(--g);font:600 12px "JetBrains Mono",monospace}.tape-in .tl svg{width:12px;height:12px}
+.pf.xs{width:20px;height:20px;border-radius:6px;font-size:9px}
+.tape:hover .tape-in{animation-play-state:paused}
+@keyframes tape{to{transform:translateX(-50%)}}
+
+/* charts draw themselves in, the glowing tip appears last */
+svg.drawing .ln{stroke-dasharray:1;stroke-dashoffset:1;animation:draw 1.3s cubic-bezier(.45,.05,.25,1) .15s forwards}
+svg.drawing .ar{opacity:0;animation:fadeIn .7s ease 1s forwards}
+svg.drawing .dt{opacity:0;animation:popIn .5s cubic-bezier(.34,1.8,.64,1) 1.35s forwards;transform-box:fill-box;transform-origin:center}
+@keyframes draw{to{stroke-dashoffset:0}}
+@keyframes fadeIn{to{opacity:1}}
+@keyframes popIn{from{opacity:0;transform:scale(.2)}to{opacity:1;transform:none}}
+
+/* deck: gentle float, the like button breathes */
+.stage{animation:float 5s ease-in-out infinite}
+@keyframes float{50%{transform:translateY(-6px)}}
+.likeb:not(:disabled){animation:beat 2.4s ease-in-out infinite}
+@keyframes beat{0%,60%,100%{transform:scale(1)}66%{transform:scale(1.09)}72%{transform:scale(1)}78%{transform:scale(1.05)}}
+.likeb:not(:disabled):hover{animation:none}
+.sizes button{transition:transform .2s cubic-bezier(.34,1.8,.64,1),background .15s,color .15s,border-color .15s}
+.sizes button:active{transform:scale(.9)}
+.sizes button[aria-pressed=true]{animation:chip .35s cubic-bezier(.34,1.8,.64,1)}
+@keyframes chip{40%{transform:scale(1.12)}}
+.react b{animation:none}
+/* numbers slide in when the card flips */
+.back.reveal .grid > div{opacity:0;animation:rise .45s cubic-bezier(.2,.8,.2,1) calc(.25s + var(--i,0) * .08s) forwards}
+.back.reveal .pnl{animation:popIn .5s cubic-bezier(.34,1.6,.64,1)}
+
+/* heart / bookmark bursts */
+.burst{position:fixed;width:0;height:0;z-index:60;pointer-events:none}
+.burst b{position:absolute;left:0;top:0;width:30px;height:30px}.burst b svg{width:100%;height:100%}
+.burst .bring{position:absolute;left:0;top:0;width:260px;height:260px;border-radius:50%;border:4px solid}
+
+/* headings rise in word by word */
+.kw{display:inline-block;opacity:0;transform:translateY(.45em) scale(.85);filter:blur(6px);animation:kw .6s cubic-bezier(.34,1.45,.64,1) calc(var(--i) * .08s) forwards}
+@keyframes kw{to{opacity:1;transform:none;filter:none}}
+.still .kw{animation:none;opacity:1;transform:none;filter:none}
+/* lists and grids fade up in sequence */
+.rise{opacity:0;animation:rise .55s cubic-bezier(.2,.8,.2,1) calc(var(--i,0) * .05s) forwards}
+@keyframes rise{from{opacity:0;transform:translateY(22px)}to{opacity:1;transform:none}}
+.mc .mcc svg .ln{stroke-dasharray:1;stroke-dashoffset:1;animation:draw 1.1s cubic-bezier(.45,.05,.25,1) calc(.2s + var(--i,0) * .05s) forwards}
+.mc:hover .pf{transform:rotate(-6deg) scale(1.08)}.mc .pf{transition:transform .25s cubic-bezier(.34,1.8,.64,1)}
+.qi{transition:background .15s,transform .2s}.qi:hover{transform:translateX(3px)}
+.promo{animation:promo 6s ease-in-out infinite}
+@keyframes promo{50%{box-shadow:0 0 0 6px rgba(43,255,136,.12),0 20px 50px -20px rgba(43,255,136,.7)}}
+
+/* About: the wordmark letters drop in */
+.hero-wm{height:auto;width:min(380px,70vw)}.hero-wm svg{display:block;width:100%;overflow:visible}
+.ltr{transform-box:fill-box;transform-origin:50% 100%;opacity:0;animation:drop .9s cubic-bezier(.34,1.56,.64,1) calc(.1s + var(--i) * .1s) forwards}
+.ltr:nth-child(4){animation:drop .9s cubic-bezier(.34,1.56,.64,1) .4s forwards,opop .6s ease 1.15s}
+@keyframes drop{from{opacity:0;transform:translateY(-220px) rotate(-14deg)}to{opacity:1;transform:none}}
+@keyframes opop{50%{transform:scale(1.3)}}
+
+/* header wordmark wiggles on hover */
+.logo img{transition:transform .35s cubic-bezier(.34,1.8,.64,1)}.logo:hover img{transform:rotate(-3deg) scale(1.05)}
+.nav a{transition:color .15s,background .25s,transform .2s}.nav a:active{transform:scale(.94)}
+.btn{transition:transform .2s cubic-bezier(.34,1.8,.64,1),box-shadow .2s}.btn:hover{transform:translateY(-2px)}.btn:active{transform:scale(.97)}
+
+@media (prefers-reduced-motion:reduce){
+  .bgfx::before,.bgfx i,.tape-in,.stage,.likeb,.promo{animation:none!important}
+  .kw,.rise,.ltr,.back.reveal .grid > div,svg.drawing .ln,svg.drawing .ar,svg.drawing .dt,.mc .mcc svg .ln{animation:none!important;opacity:1!important;transform:none!important;filter:none!important;stroke-dashoffset:0!important}
+}
+.likeb.hot{animation:none}

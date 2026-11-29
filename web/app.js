@@ -19,6 +19,10 @@ function route() {
   if (page === 'about') showAbout()
   if (page === 'coin') showCoin(m[1])
   window.scrollTo(0, 0)
+  // page enter
+  const el = $('#page-' + page)
+  if (el && !matchMedia('(prefers-reduced-motion:reduce)').matches && route.last !== page) el.animate([{ opacity: 0, transform: 'translateY(16px)' }, { opacity: 1, transform: 'none' }], { duration: 380, easing: 'cubic-bezier(.2,.8,.2,1)' })
+  route.last = page
 }
 const go = path => { if (path !== location.pathname) history.pushState(null, '', path); route() }
 

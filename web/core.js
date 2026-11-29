@@ -83,12 +83,13 @@ export function chartSVG(c, W, H, o = {}) {
     d += ` C${c1[0].toFixed(1)},${c1[1].toFixed(1)} ${c2[0].toFixed(1)},${c2[1].toFixed(1)} ${p2[0].toFixed(1)},${p2[1].toFixed(1)}`
   }
   const [lx, ly] = pts[n - 1], id = 'g' + (gid++)
-  const sw = o.thin ? 2 : 3
-  return `<svg viewBox="0 0 ${W} ${H}" aria-hidden="true" preserveAspectRatio="none"><defs><linearGradient id="${id}" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="${G}" stop-opacity=".26"/><stop offset="1" stop-color="${G}" stop-opacity="0"/></linearGradient></defs>
+  const sw = o.thin ? 2 : 3, draw = o.draw && !RM
+  return `<svg viewBox="0 0 ${W} ${H}" aria-hidden="true" preserveAspectRatio="none" class="${draw ? 'drawing' : ''}"><defs><linearGradient id="${id}" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="${G}" stop-opacity=".26"/><stop offset="1" stop-color="${G}" stop-opacity="0"/></linearGradient>${o.thin ? '' : `<filter id="${id}b" x="-20%" y="-20%" width="140%" height="140%"><feGaussianBlur stdDeviation="6"/></filter>`}</defs>
   ${o.grid === false ? '' : [1, 2, 3].map(k => `<line x1="0" x2="${W}" y1="${(top + k * (H - top - bot) / 4).toFixed(0)}" y2="${(top + k * (H - top - bot) / 4).toFixed(0)}" stroke="#fff" stroke-opacity=".05"/>`).join('')}
-  <path d="${d} L${lx.toFixed(1)},${H} L${pts[0][0].toFixed(1)},${H}Z" fill="url(#${id})"/>
-  <path d="${d}" fill="none" stroke="${G}" stroke-width="${sw}" stroke-linejoin="round" stroke-linecap="round" vector-effect="non-scaling-stroke"/>
-  ${o.dot === false ? '' : `<circle cx="${lx}" cy="${ly}" r="${o.thin ? 3.5 : 5.5}" fill="${G}"/>${RM || o.thin ? '' : `<circle cx="${lx}" cy="${ly}" r="6" fill="none" stroke="${G}" stroke-width="2"><animate attributeName="r" values="6;18" dur="1.6s" repeatCount="indefinite"/><animate attributeName="opacity" values="1;0" dur="1.6s" repeatCount="indefinite"/></circle>`}`}</svg>`
+  <path class="ar" d="${d} L${lx.toFixed(1)},${H} L${pts[0][0].toFixed(1)},${H}Z" fill="url(#${id})"/>
+  ${o.thin ? '' : `<path class="ln" pathLength="1" d="${d}" fill="none" stroke="${G}" stroke-width="9" opacity=".35" filter="url(#${id}b)"/>`}
+  <path class="ln" pathLength="1" d="${d}" fill="none" stroke="${G}" stroke-width="${sw}" stroke-linejoin="round" stroke-linecap="round" vector-effect="non-scaling-stroke"/>
+  ${o.dot === false ? '' : `<g class="dt">${o.thin ? '' : `<circle cx="${lx}" cy="${ly}" r="16" fill="${G}" opacity=".35" filter="url(#${id}b)"/>`}<circle cx="${lx}" cy="${ly}" r="${o.thin ? 3.5 : 5.5}" fill="${G}"/>${o.thin ? '' : `<circle cx="${lx}" cy="${ly}" r="2.4" fill="#fff"/>`}${RM || o.thin ? '' : `<circle cx="${lx}" cy="${ly}" r="6" fill="none" stroke="${G}" stroke-width="2"><animate attributeName="r" values="6;18" dur="1.6s" repeatCount="indefinite"/><animate attributeName="opacity" values="1;0" dur="1.6s" repeatCount="indefinite"/></circle>`}</g>`}</svg>`
 }
 export const drawCharts = (root, o = {}) => root.querySelectorAll('[data-chart]').forEach(box => {
   const c = byMint(box.dataset.chart); if (!c) return
@@ -204,3 +205,37 @@ export function openWallet() {
   $('#walletSheet').classList.add('on')
 }
 export const needWallet = () => { if (chain.address()) return false; openWallet(); return true }
+
+// ---------- motion helpers (all skipped when the visitor prefers reduced motion)
+// burst of hearts (or another icon) with a ring, from a point on screen
+export function burst(x, y, o = {}) {
+  if (RM) return
+  const box = document.createElement('div'); box.className = 'burst'; box.style.left = x + 'px'; box.style.top = y + 'px'
+  const icon = o.icon || ICON.r, n = o.n || 14, col = o.color || G
+  box.innerHTML = `<i class="bring" style="border-color:${col}"></i>` + Array.from({ length: n }, () => `<b style="color:${col}">${icon}</b>`).join('')
+  document.body.appendChild(box)
+  box.querySelector('.bring').animate([{ transform: 'translate(-50%,-50%) scale(.2)', opacity: 1, borderWidth: '6px' }, { transform: 'translate(-50%,-50%) scale(1)', opacity: 0, borderWidth: '1px' }], { duration: 650, easing: 'cubic-bezier(.2,.8,.2,1)', fill: 'forwards' })
+  box.querySelectorAll('b').forEach((b, i) => {
+    const a = Math.PI * 2 * (i / n) + Math.random() * .5, d = (o.spread || 160) * (.6 + Math.random() * .7), s = .5 + Math.random() * .8
+    b.animate([{ transform: 'translate(-50%,-50%) scale(.2) rotate(0)', opacity: 1 },
+      { transform: `translate(calc(-50% + ${Math.cos(a) * d}px), calc(-50% + ${Math.sin(a) * d - 40}px)) scale(${s}) rotate(${(Math.random() - .5) * 80}deg)`, opacity: 0 }],
+      { duration: 700 + Math.random() * 400, easing: 'cubic-bezier(.15,.8,.25,1)', fill: 'forwards' })
+  })
+  setTimeout(() => box.remove(), 1300)
+}
+export const burstAt = (el, o) => { if (!el) return; const r = el.getBoundingClientRect(); burst(r.left + r.width / 2, r.top + r.height / 2, o) }
+// count a number up inside an element
+export function countUp(el, to, fmt, ms = 900) {
+  if (!el) return
+  if (RM) { el.textContent = fmt(to); return }
+  const t0 = performance.now()
+  const step = now => { const p = Math.min(1, (now - t0) / ms), e = 1 - Math.pow(1 - p, 3); el.textContent = fmt(to * e); if (p < 1) requestAnimationFrame(step) }
+  requestAnimationFrame(step)
+}
+// split a heading into words that rise in one after another
+export function kinetic(el) {
+  if (!el || el.dataset.kin) return; el.dataset.kin = 1
+  const parts = el.innerHTML.split(/(<br>|\s+)/).filter(x => x && !/^\s+$/.test(x))
+  let i = 0
+  el.innerHTML = parts.map(w => w === '<br>' ? '<br>' : `<span class="kw" style="--i:${i++}">${w}</span>`).join(' ')
+}

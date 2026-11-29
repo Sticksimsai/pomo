@@ -1,9 +1,9 @@
 // Every page other than the deck.
 import { $, $$, esc, sleep, S, bags, saved, activity, store, byMint, on, emit, toast, errMsg, chartSVG, idRow, tallyHTML, tally, ICON,
-  pct, cls, fmt$, ago, short, kfmt, bagNums, statsGrid, linksHTML, getStats, buyCoin, sellCoin, fetchCoin, chain, needWallet, pfp, log, copy, extra } from './core.js'
+  pct, cls, fmt$, ago, short, kfmt, bagNums, statsGrid, linksHTML, getStats, buyCoin, sellCoin, fetchCoin, chain, needWallet, pfp, log, copy, extra, burst, burstAt, kinetic, countUp, RM } from './core.js'
 import { renderSizes, pin } from './swipe.js'
 
-const mini = (c, i) => `<a class="mc" href="/coin/${esc(c.mint)}" data-link>
+const mini = (c, i) => `<a class="mc rise" style="--i:${i}" href="/coin/${esc(c.mint)}" data-link>
   ${i != null ? `<span class="rank mono">${i + 1}</span>` : ''}
   <div class="mch">${pfp(c, 'pf sm')}<div class="qt"><b>${esc(c.name)}</b><small>$${esc(c.symbol)}</small></div></div>
   <div class="mcc" data-chart="${esc(c.mint)}"></div>
@@ -18,16 +18,18 @@ export async function showTop() {
     <div class="totals" id="totals"></div>
     <div class="tabs" role="tablist">${[['liked', 'Most liked'], ['saved', 'Most saved'], ['launches', 'Launched on Pomo']].map(([k, l]) => `<button role="tab" type="button" data-top="${k}" aria-selected="${topTab === k}">${l}</button>`).join('')}</div>
     <div class="mgrid" id="topGrid"><div class="empty-s"><i class="spin"></i></div></div>`
+  kinetic(el.querySelector('.ph h1'))
   try { topData = await (await fetch('/api/top')).json() } catch { topData = null }
   drawTop()
 }
 function drawTop() {
   if (!topData) { $('#topGrid').innerHTML = '<p class="mute">Could not load. Try again in a moment.</p>'; return }
   const t = topData.totals
-  $('#totals').innerHTML = `<span class="tb like big"><i>${ICON.r}</i>${kfmt(t.likes)} likes</span><span class="tb nah big"><i>${ICON.l}</i>${kfmt(t.nahs)} nahs</span><span class="tb save big"><i>${ICON.u}</i>${kfmt(t.saves)} saves</span>`
+  $('#totals').innerHTML = `<span class="tb like big"><i>${ICON.r}</i><em>0</em> likes</span><span class="tb nah big"><i>${ICON.l}</i><em>0</em> nahs</span><span class="tb save big"><i>${ICON.u}</i><em>0</em> saves</span>`
+  const em = $('#totals').querySelectorAll('em'); [t.likes, t.nahs, t.saves].forEach((v, i) => countUp(em[i], v, x => kfmt(Math.round(x)), 1000))
   const list = topData[topTab] || []
   for (const c of list) if (!byMint(c.mint)) extra.set(c.mint, c)
-  $('#topGrid').innerHTML = list.length ? list.map(mini).join('')
+  $('#topGrid').innerHTML = list.length ? list.map((c, i) => mini(c, i)).join('')
     : `<div class="empty-s"><b>nothing yet</b><span>${topTab === 'launches' ? 'Be the first to launch a coin on Pomo.' : 'Start swiping and this fills up.'}</span><a class="pill" href="${topTab === 'launches' ? '/launch' : '/'}" data-link>${topTab === 'launches' ? 'Launch a coin' : 'Start swiping'}</a></div>`
   requestAnimationFrame(() => drawMinis($('#topGrid')))
 }
@@ -64,14 +66,16 @@ function drawCoin(c) {
       <a class="more" href="/" data-link>← Back to the deck</a>
     </aside></div>`
   renderSizes()
-  requestAnimationFrame(() => $$('#page-coin [data-chart]').forEach(box => { box.innerHTML = chartSVG(c, box.clientWidth || 400, box.clientHeight || 300, { empty: true }) }))
+  const first = drawCoin.last !== c.mint; drawCoin.last = c.mint
+  requestAnimationFrame(() => $$('#page-coin [data-chart]').forEach(box => { box.innerHTML = chartSVG(c, box.clientWidth || 400, box.clientHeight || 300, { empty: true, draw: first }) }))
 }
 async function coinBuy(mint) {
   if (S.busy || needWallet()) return
   const c = byMint(mint); S.busy = 'buy'
   const btn = $(`[data-cbuy="${CSS.escape(mint)}"]`); if (btn) btn.disabled = true
   toast(`Approve ${S.size} SOL into $${c.symbol} in your wallet`)
-  try { await buyCoin(c, S.size); S.busy = false; drawCoin(c) } catch (e) { S.busy = false; if (btn) btn.disabled = false; toast(errMsg(e), { err: true }) }
+  burstAt(btn)
+  try { await buyCoin(c, S.size); S.busy = false; drawCoin(c); burstAt($('.coincard'), { n: 18, spread: 260 }) } catch (e) { S.busy = false; if (btn) btn.disabled = false; toast(errMsg(e), { err: true }) }
 }
 
 // ---------- Bags
@@ -105,6 +109,7 @@ export function showBags() {
         <span class="mono mute">${a.sol != null ? a.sol + ' SOL' : ''}${a.pnl != null ? ` · <span class="${cls(a.pnl)}">${pct(a.pnl)}</span>` : ''}</span>
         <span class="mute">${ago(a.t)} ago</span>${a.sig ? `<a class="mute" href="https://solscan.io/tx/${esc(a.sig)}" target="_blank" rel="noopener">tx</a>` : ''}</div>`).join('')
       : `<p class="mute pad">Your buys, sells and launches show up here.</p>`}</div>`
+  if (!showBags.done) { showBags.done = 1; kinetic(el.querySelector('.ph h1')) } else el.querySelector('.ph h1').classList.add('still')
   requestAnimationFrame(() => el.querySelectorAll('[data-chart]').forEach(box => { const c = byMint(box.dataset.chart); if (c) box.innerHTML = chartSVG(c, box.clientWidth || 120, box.clientHeight || 30, { thin: 1, grid: false, top: 4, bot: 4, pad: 3 }) }))
 }
 
@@ -140,6 +145,7 @@ export function showLaunch() {
     </div>
   </div>
   <div class="ov" id="lov" hidden><div class="ovb"><h3 class="disp" id="lovh">launching</h3><ol id="lsteps"></ol><div id="lovx"></div></div></div>`
+  kinetic(el.querySelector('.ph h1'))
   const up = () => { L.name = $('#lname').value; L.symbol = $('#ltick').value.toUpperCase().replace(/[^A-Z0-9]/g, ''); $('#ltick').value = L.symbol; L.desc = $('#ldesc').value; L.x = $('#lx').value; previewLaunch() }
   for (const id of ['#lname', '#ltick', '#ldesc', '#lx']) $(id).addEventListener('input', up)
   $('#limg').addEventListener('change', e => readImg(e.target.files[0]))
@@ -191,6 +197,7 @@ async function launch() {
     if (L.dev) { const tb = await chain.tokenBalance(mint).catch(() => null); if (tb?.ui) { bags[mint] = { mint, name: L.name.trim(), symbol: L.symbol, image: meta.image, chart: [], sol: L.dev, tokens: tb.ui, entryUsd: 0, t: Date.now() }; store(); emit('bags') } }
     const url = `${location.origin}/coin/${mint}`
     $('#lovh').textContent = `$${L.symbol} is live`
+    burstAt($('#lovh'), { n: 22, spread: 300 })
     $('#lovx').innerHTML = `<p class="mute">It's on Pump.fun now and joins the Pomo deck as soon as its chart has a few trades.</p>
       <div class="row"><a class="btn ink" href="/coin/${mint}" data-link data-closeov>Open coin page</a><button class="btn ghost" type="button" data-copy="${esc(url)}">Copy link</button></div>
       <div class="links"><a href="https://x.com/intent/post?text=${encodeURIComponent(`$${L.symbol} just launched on pomo. pick one, move on.\n${url}`)}" target="_blank" rel="noopener">${ICON.x}Post it</a><a href="https://pump.fun/coin/${mint}" target="_blank" rel="noopener">Pump.fun</a><a href="https://solscan.io/tx/${esc(sig)}" target="_blank" rel="noopener">Transaction</a></div>`
@@ -204,7 +211,7 @@ async function launch() {
 // ---------- About
 export function showAbout() {
   const el = $('#page-about'); if (el.dataset.ready) return; el.dataset.ready = 1
-  el.innerHTML = `<section class="hero"><img src="/wordmark.svg" alt="pomo" class="hero-wm"><h1 class="disp">pick one,<br>move on.</h1>
+  el.innerHTML = `<section class="hero"><div class="hero-wm" id="heroWm" role="img" aria-label="pomo"></div><h1 class="disp">pick one,<br>move on.</h1>
     <p>Pulse trading turned memecoins into a hundred tabs, a hundred numbers and no conviction. Pomo goes back to basics: one coin, one chart, one decision.</p>
     <div class="row2"><a class="btn go" href="/" data-link>Start swiping</a><a class="btn ghost" href="/launch" data-link>Launch a coin</a></div></section>
   <section class="three">
@@ -220,6 +227,12 @@ export function showAbout() {
     <details><summary>What do the bubbles on a card mean?</summary><p>How many people on Pomo liked (bought), passed on and saved that coin. One count per person, coin and direction per day.</p></details>
   </section>
   <p class="mute small center-t">Memecoins are extremely risky and most go to zero. Nothing on Pomo is financial advice.</p>`
+  kinetic(el.querySelector('.hero h1'))
+  fetch('/wordmark.svg').then(r => r.text()).then(svg => {
+    const vb = /viewBox="([^"]+)"/.exec(svg)?.[1], paths = svg.match(/<path[^>]*\/>/g) || []
+    $('#heroWm').innerHTML = `<svg viewBox="${vb}">${paths.map((p, i) => `<g class="ltr" style="--i:${i}">${p}</g>`).join('')}</svg>`
+  }).catch(() => { $('#heroWm').innerHTML = '<img src="/wordmark.svg" alt="">' })
+  el.querySelectorAll('.three > div').forEach((d, i) => { d.classList.add('rise'); d.style.setProperty('--i', i + 3) })
 }
 
 // ---------- page-level clicks

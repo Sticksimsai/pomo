@@ -1,10 +1,11 @@
 // The deck: one coin at a time, chart only. Like = buy, nah = pass, up = save.
 import { $, $$, esc, sleep, RM, SIZES, S, bags, saved, store, byMint, on, emit, toast, errMsg, chartSVG, idRow, tallyHTML, tally,
-  ICON, pct, cls, bagNums, statsGrid, linksHTML, getStats, buyCoin, sellCoin, chain, needWallet, pfp, fmt$, kfmt } from './core.js'
+  ICON, pct, cls, bagNums, statsGrid, linksHTML, getStats, buyCoin, sellCoin, chain, needWallet, pfp, fmt$, kfmt, burstAt, countUp } from './core.js'
 
 const WORD = { r: 'like', l: 'nah', u: 'saved' }
 const seen = new Set(), passes = []
-let pinned = null, drag = null
+let pinned = null, drag = null, lastTop = null
+const counted = new Set()
 const session = { swiped: 0, liked: 0, nahs: 0, saves: 0 }
 
 export function deck() {
@@ -29,8 +30,8 @@ function backHTML(mint, mode) {
     <div class="row"><button class="btn ghost" type="button" data-sell="${esc(mint)}">Sell all</button><button class="btn ink" type="button" data-next>Next coin →</button></div></div>`
 }
 
-function drawChart(el) {
-  el.querySelectorAll('[data-chart]').forEach(box => { const c = byMint(box.dataset.chart); if (c) box.innerHTML = chartSVG(c, box.clientWidth || 380, box.clientHeight || 120) })
+function drawChart(el, draw) {
+  el.querySelectorAll('[data-chart]').forEach(box => { const c = byMint(box.dataset.chart); if (c) box.innerHTML = chartSVG(c, box.clientWidth || 380, box.clientHeight || 120, { draw }) })
 }
 export function render() {
   const st = $('#stack'); if (!st) return
@@ -42,14 +43,23 @@ export function render() {
   } else {
     st.innerHTML = (next ? `<article class="card next" data-mint="${esc(next.mint)}">${front(next)}</article>` : '') +
       `<article class="card top${S.revealed ? ' flip' : ''}" data-mint="${esc(top.mint)}">${front(top)}<div class="face back">${S.revealed ? backHTML(S.revealed, S.busy || 'stats') : ''}</div><div class="react"></div></article>`
-    st.querySelectorAll('.card').forEach(drawChart)
+    const fresh = !S.revealed && top.mint !== lastTop; lastTop = S.revealed ? lastTop : top.mint
+    st.querySelectorAll('.card').forEach(el => drawChart(el, fresh && el.classList.contains('top')))
+    // a new card swings up into place
+    if (fresh && !RM) st.querySelector('.card.top')?.animate([{ transform: 'perspective(1400px) translateY(90px) rotateX(38deg) scale(.86)', opacity: 0 }, { transform: 'none', opacity: 1 }], { duration: 650, easing: 'cubic-bezier(.34,1.45,.64,1)' })
   }
   const off = !top || !!S.revealed || !!S.busy
   $('#inBtn').disabled = $('#nahBtn').disabled = $('#saveBtn').disabled = off
   $('#undoBtn').disabled = !passes.length || !!S.revealed || !!S.busy
   renderSide()
 }
-const setBack = mode => { const b = $('#stack .card.top .back'); if (b && S.revealed) { b.innerHTML = backHTML(S.revealed, mode); drawChart(b.closest('.card')) } }
+const setBack = mode => {
+  const b = $('#stack .card.top .back'); if (!b || !S.revealed) return
+  b.innerHTML = backHTML(S.revealed, mode); drawChart(b.closest('.card'))
+  // the first time the numbers show for a coin, count them up
+  const n = mode === 'stats' && bagNums(S.revealed), el = b.querySelector('.pnl b')
+  if (n && el && !counted.has(S.revealed)) { counted.add(S.revealed); countUp(el, n.pnl, v => pct(v), 1100); b.querySelectorAll('.grid > div').forEach((d, i) => d.style.setProperty('--i', i)); b.classList.add('reveal') }
+}
 
 // desktop side panels: up next (names and shapes only) and your session
 function renderSide() {
@@ -94,16 +104,17 @@ async function swipe(dir) {
   if (pinned === c.mint) pinned = null
   if (dir === 'l') { seen.add(c.mint); passes.push(c.mint); session.swiped++; session.nahs++; tally(c.mint, 'l'); fling(el, 'l'); setTimeout(render, RM ? 0 : 280); return }
   if (dir === 'u') {
+    burstAt($('#saveBtn'), { icon: ICON.u, color: '#fff', n: 10, spread: 120 })
     saved[c.mint] = { mint: c.mint, name: c.name, symbol: c.symbol, image: c.image, chart: c.chart, t: Date.now() }
     session.swiped++; session.saves++; store(); tally(c.mint, 'u'); fling(el, 'u'); toast(`Saved $${c.symbol} for later`); setTimeout(render, RM ? 0 : 280); return
   }
   if (needWallet()) { snap(el); return }
   if (S.bal && S.bal < S.size + 0.01) { snap(el); toast(`You need a bit more than ${S.size} SOL in your wallet`, { err: true }); return }
-  lean(el, 'r', 1); await sleep(RM ? 0 : 260)
+  lean(el, 'r', 1); burstAt(el.querySelector('.react')); burstAt($('#inBtn'), { n: 8, spread: 110 }); await sleep(RM ? 0 : 260)
   S.busy = 'wait'; S.revealed = c.mint; render()
   try {
     await buyCoin(c, S.size, s => { if (s === 'sent') { S.busy = 'stats'; setBack('stats') } })
-    session.swiped++; session.liked++
+    session.swiped++; session.liked++; burstAt($('#stack .card.top'), { n: 18, spread: 260 })
     S.busy = false; setBack('stats'); renderSide()
   } catch (e) { S.busy = false; S.revealed = null; pinned = c.mint; render(); toast(errMsg(e), { err: true }) }
 }
@@ -173,10 +184,17 @@ export function initSwipe() {
     if (k) { e.preventDefault(); if (S.revealed && k === 'r') nextCoin(); else tap(k) }
     if (e.key === 'z' || e.key === 'Backspace') undo()
   })
-  on('coins', first => { if (first || (!drag && !S.busy)) render() })
+  on('coins', first => { if (first || (!drag && !S.busy)) render(); renderTape() })
   on('bags', () => { if (!S.busy) { if (S.revealed) setBack('stats'); renderSide() } })
   on('reshuffle', () => { seen.clear(); passes.length = 0; render() })
   addEventListener('resize', () => document.body.dataset.page === 'swipe' && render())
   renderSizes(); render()
 }
 export const tickRevealed = () => { if (S.revealed && !S.busy) setBack('stats'); renderSide() }
+
+// ticker tape: names and like counts scrolling under the header (no prices)
+function renderTape() {
+  const el = $('#tapeIn'); if (!el || !S.coins.length) return
+  const items = S.coins.filter(c => c.chart?.length > 1).slice(0, 24).map(c => `<span>${pfp(c, 'pf xs')}<b>$${esc(c.symbol)}</b><i class="tl">${ICON.r}${kfmt(c.likes)}</i></span>`).join('')
+  el.innerHTML = items + items
+}
