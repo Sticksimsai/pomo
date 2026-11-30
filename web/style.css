@@ -376,3 +376,5 @@ svg.drawing .dt{opacity:0;animation:popIn .5s cubic-bezier(.34,1.8,.64,1) 1.35s 
   .kw,.rise,.ltr,.back.reveal .grid > div,svg.drawing .ln,svg.drawing .ar,svg.drawing .dt,.mc .mcc svg .ln{animation:none!important;opacity:1!important;transform:none!important;filter:none!important;stroke-dashoffset:0!important}
 }
 .likeb.hot{animation:none}
+.card [data-chart]{position:relative}
+.empty a.pill{color:inherit;text-decoration:none}

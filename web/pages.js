@@ -220,7 +220,7 @@ export function showAbout() {
     <div><span class="n disp">3</span><b>Then the numbers</b><p>Once you're in, the card flips: your profit or loss, market cap, volume, buys and sells. Hold the ones you believe in, pass on the rest.</p></div>
   </section>
   <section class="faq"><h2 class="disp">the rules</h2>
-    <details open><summary>Where do the coins come from?</summary><p>The busiest Pump.fun coins, refreshed every few minutes, plus coins launched here. Every coin is checked on-chain to be a real Pump.fun coin, so copycat tokens never show up.</p></details>
+    <details open><summary>Where do the coins come from?</summary><p>Only from Hodlr's own launch page. Every coin in the deck was launched here, straight onto Pump.fun, and checked on-chain to be a real Pump.fun coin.</p></details>
     <details><summary>Who holds my money?</summary><p>You do. Every buy, sell and launch is signed in your own wallet and goes straight to Pump.fun. Hodlr never holds funds.</p></details>
     <details><summary>What does Hodlr charge?</summary><p>Nothing. Pump.fun's own trading fees and Solana network fees apply as normal.</p></details>
     <details><summary>Why hide the numbers?</summary><p>Because the numbers are what make you rotate. Deciding from the chart alone keeps you on one coin at a time.</p></details>

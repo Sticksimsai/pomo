@@ -9,7 +9,7 @@ const counted = new Set()
 const session = { swiped: 0, liked: 0, nahs: 0, saves: 0 }
 
 export function deck() {
-  let d = S.coins.filter(c => !seen.has(c.mint) && !bags[c.mint] && !saved[c.mint] && c.chart?.length > 1)
+  let d = S.coins.filter(c => !seen.has(c.mint) && !bags[c.mint] && !saved[c.mint])
   if (pinned) { const p = byMint(pinned); if (p && !bags[pinned]) d = [p, ...d.filter(c => c.mint !== pinned)] }
   return d
 }
@@ -31,15 +31,15 @@ function backHTML(mint, mode) {
 }
 
 function drawChart(el, draw) {
-  el.querySelectorAll('[data-chart]').forEach(box => { const c = byMint(box.dataset.chart); if (c) box.innerHTML = chartSVG(c, box.clientWidth || 380, box.clientHeight || 120, { draw }) })
+  el.querySelectorAll('[data-chart]').forEach(box => { const c = byMint(box.dataset.chart); if (c) box.innerHTML = chartSVG(c, box.clientWidth || 380, box.clientHeight || 120, { draw, empty: true }) + ((c.chart || []).length < 2 ? '<span class="cnote">The chart starts with the first trade</span>' : '') })
 }
 export function render() {
   const st = $('#stack'); if (!st) return
   const d = deck(), top = S.revealed ? byMint(S.revealed) : d[0], next = S.revealed ? d[0] : d[1]
   if (!top) {
     st.innerHTML = !S.loaded ? `<div class="empty"><i class="spin"></i>Loading coins…</div>` : S.coins.length
-      ? `<div class="empty"><b>that's the deck</b><span>You've seen every coin for now. New ones land every few minutes.</span><div class="row2"><button class="pill" type="button" data-reshuffle>Go again</button><a class="pill" href="/launch" data-link>Launch a coin</a></div></div>`
-      : `<div class="empty"><b>no coins yet</b><span>New coins land here soon.</span></div>`
+      ? `<div class="empty"><b>that's the deck</b><span>You've seen every coin launched on Hodlr so far. New ones land whenever someone launches.</span><div class="row2"><button class="pill" type="button" data-reshuffle>Go again</button><a class="pill" href="/launch" data-link>Launch a coin</a></div></div>`
+      : `<div class="empty"><b>no coins yet</b><span>Every coin here is launched on Hodlr. Be the first.</span><div class="row2"><a class="pill" href="/launch" data-link>Launch a coin</a></div></div>`
   } else {
     st.innerHTML = (next ? `<article class="card next" data-mint="${esc(next.mint)}">${front(next)}</article>` : '') +
       `<article class="card top${S.revealed ? ' flip' : ''}" data-mint="${esc(top.mint)}">${front(top)}<div class="face back">${S.revealed ? backHTML(S.revealed, S.busy || 'stats') : ''}</div><div class="react"></div></article>`
@@ -195,6 +195,6 @@ export const tickRevealed = () => { if (S.revealed && !S.busy) setBack('stats');
 // ticker tape: names and like counts scrolling under the header (no prices)
 function renderTape() {
   const el = $('#tapeIn'); if (!el || !S.coins.length) return
-  const items = S.coins.filter(c => c.chart?.length > 1).slice(0, 24).map(c => `<span>${pfp(c, 'pf xs')}<b>$${esc(c.symbol)}</b><i class="tl">${ICON.r}${kfmt(c.likes)}</i></span>`).join('')
+  const items = S.coins.slice(0, 24).map(c => `<span>${pfp(c, 'pf xs')}<b>$${esc(c.symbol)}</b><i class="tl">${ICON.r}${kfmt(c.likes)}</i></span>`).join('')
   el.innerHTML = items + items
 }

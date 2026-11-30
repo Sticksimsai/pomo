@@ -1,4 +1,4 @@
-// Hodlr server: serves the app, keeps a live deck of Pump.fun coins and proxies RPC so the key stays private.
+// Hodlr server: serves the app, keeps a deck of coins launched on Hodlr (DECK=all adds the wider Pump.fun feed) and proxies RPC so the key stays private.
 // Coins come from two places: the hand-picked list (always shown) and a live Pump.fun feed. Every feed coin is checked
 // on-chain: its bonding-curve account must exist and belong to the Pump.fun program, so look-alike tokens never get in.
 // The deck endpoint sends only the chart shape (scaled 0..1, no prices). Numbers come from /api/stats, which the app
@@ -20,12 +20,15 @@ const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..')
 const B58 = /^[1-9A-HJ-NP-Za-km-z]{32,44}$/
 const WSOL = 'So11111111111111111111111111111111111111112'
 const csv = v => String(v || '').split(',').map(s => s.trim()).filter(m => B58.test(m))
-const listed = () => [...new Set([...LIST, ...csv(process.env.POMO_LIST)])]
+const listed = () => (process.env.DECK || 'launches') !== 'all' ? [] : [...new Set([...LIST, ...csv(process.env.POMO_LIST)])]
 const BLOCK = new Set(csv(process.env.POMO_BLOCK))
 const connection = new Connection(RPC_URL, 'confirmed')
 
 // Live feed rules. FEED=off shows only the hand-picked list.
-const FEED = process.env.FEED !== 'off'
+// DECK=launches (default): the deck is only coins launched through Hodlr's own launch page.
+// DECK=all brings back the hand-picked list and the live Pump.fun feed.
+const ONLY_LAUNCHES = (process.env.DECK || 'launches') !== 'all'
+const FEED = !ONLY_LAUNCHES && process.env.FEED !== 'off'
 const RULES = {
   minVol24: +process.env.FEED_MIN_VOL || 25_000,   // USD traded in the last 24h
   minMc: +process.env.FEED_MIN_MC || 15_000,       // USD market cap
@@ -87,7 +90,7 @@ const num = v => Number(v) || 0
 const state = { coins: new Map(), feed: new Set(), solUsd: 0, updated: 0, error: null, feedAt: 0, feedError: null, rejected: 0 }
 const asked = new Map() // mint -> last time someone holding it asked for stats, so those prices stay fresh
 const launchedRecent = () => launches.filter(l => Date.now() - l.at < 3 * 864e5).map(l => l.mint)
-const keep = () => new Set([...listed(), ...state.feed, ...launchedRecent(), ...[...asked].filter(([, t]) => Date.now() - t < 5 * 60_000).map(([m]) => m)].filter(m => !BLOCK.has(m)))
+const keep = () => new Set([...listed(), ...(ONLY_LAUNCHES ? [] : state.feed), ...(ONLY_LAUNCHES ? launches.map(l => l.mint) : launchedRecent()), ...[...asked].filter(([, t]) => Date.now() - t < 5 * 60_000).map(([m]) => m)].filter(m => !BLOCK.has(m)))
 
 // ---------- swipe tallies: likes (counted once a buy confirms), nahs and saves.
 // Kept in memory and saved to a small file. On Render the file resets on each deploy unless a disk is attached (TALLY_FILE).
@@ -114,7 +117,17 @@ const tallyOf = m => ({ likes: tallies[m]?.r || 0, nahs: tallies[m]?.l || 0, sav
 // Prices and stats for every tracked coin come from DexScreener (generous rate limit, 30 coins per call), which leaves
 // GeckoTerminal's small free allowance for charts and the feed.
 const DS = 'https://api.dexscreener.com/tokens/v1/solana/'
+// A launched coin goes into the deck at once: identity from its launch record, chart from its bonding curve
+function seedLaunches() {
+  for (const l of launches) {
+    if (BLOCK.has(l.mint) || state.coins.has(l.mint)) continue
+    let poolId = ''
+    try { poolId = bondingCurvePda(new PublicKey(l.mint)).toBase58() } catch {}
+    state.coins.set(l.mint, { mint: l.mint, name: l.name, symbol: l.symbol, image: l.image || '', poolId, dex: 'pump-fun', createdAt: l.at, chart: [] })
+  }
+}
 async function refreshTokens() {
+  seedLaunches()
   const ok = keep()
   for (const m of [...state.coins.keys()]) if (!ok.has(m)) state.coins.delete(m)
   const mints = [...ok]
@@ -134,7 +147,7 @@ async function refreshTokens() {
         ...prev, mint, name: prev.name || pick.baseToken.name, symbol: prev.symbol || pick.baseToken.symbol,
         image: prev.image || pick.info?.imageUrl || '', dsImage: pick.info?.imageUrl || prev.dsImage || '',
         priceUsd: num(pick.priceUsd), mcUsd: num(pick.marketCap) || num(pick.fdv), vol24: num(pick.volume?.h24),
-        poolId: prev.poolId || pick.pairAddress, dex: pick.dexId, createdAt: prev.createdAt || pick.pairCreatedAt || 0,
+        poolId: (/pumpswap/i.test(pick.dexId || '') ? pick.pairAddress : prev.poolId) || pick.pairAddress, dex: pick.dexId, createdAt: prev.createdAt || pick.pairCreatedAt || 0,
         chg1: num(pick.priceChange?.h1), chg24: num(pick.priceChange?.h24),
         buys24: num(pick.txns?.h24?.buys), sells24: num(pick.txns?.h24?.sells), pricedAt: Date.now(),
       })
@@ -300,7 +313,7 @@ async function loop() {
     }
     if (Date.now() - lastTokens > 30_000) { lastTokens = Date.now(); await refreshTokens().catch(e => { state.error = e.message }) }
     // charts: anything never drawn first, then the stalest, at most every few minutes per coin
-    const due = [...state.coins.values()].filter(c => Date.now() - (c.chartAt || 0) > (cg.mode === 'pro' ? 300_000 : 900_000)).sort((a, b) => ((a.chartAt ? 1 : 0) - (b.chartAt ? 1 : 0)) || ((a.chartAt || 0) - (b.chartAt || 0)) || ((b.mcUsd || 0) - (a.mcUsd || 0))).slice(0, cg.mode === 'pro' ? 12 : 2)
+    const due = [...state.coins.values()].filter(c => Date.now() - (c.chartAt || 0) > (ONLY_LAUNCHES && Date.now() - (c.createdAt || 0) < 864e5 ? 60_000 : cg.mode === 'pro' ? 300_000 : 900_000)).sort((a, b) => ((a.chartAt ? 1 : 0) - (b.chartAt ? 1 : 0)) || ((a.chartAt || 0) - (b.chartAt || 0)) || ((b.mcUsd || 0) - (a.mcUsd || 0))).slice(0, cg.mode === 'pro' ? 12 : 2)
     for (const c of due) await refreshChart(c).catch(e => { state.error = e.message })
     state.updated = Date.now(); state.error = null
   } catch (e) { state.error = e.message; console.warn('loop', e.message) }
@@ -310,8 +323,9 @@ async function loop() {
 // ---------- API
 // The deck: identity and chart shape only. No price, market cap, volume or change.
 app.get('/api/deck', (req, res) => {
-  const coins = [...state.coins.values()].filter(c => c.chart?.length >= MIN_POINTS)
-    .map(pubCoin)
+  const coins = ONLY_LAUNCHES
+    ? launches.filter(l => state.coins.has(l.mint) && !BLOCK.has(l.mint)).map(l => pubCoin(state.coins.get(l.mint)))
+    : [...state.coins.values()].filter(c => c.chart?.length >= MIN_POINTS).map(pubCoin)
   res.json({ updated: state.updated, coins })
 })
 
@@ -352,7 +366,7 @@ app.get('/api/coin/:mint', async (req, res) => {
 
 // Most liked / most saved / newest launches on Hodlr
 app.get('/api/top', (req, res) => {
-  const all = [...state.coins.values()].filter(c => c.chart?.length >= MIN_POINTS).map(pubCoin)
+  const all = [...state.coins.values()].filter(c => ONLY_LAUNCHES || c.chart?.length >= MIN_POINTS).map(pubCoin)
   res.json({
     liked: [...all].filter(c => c.likes).sort((a, b) => b.likes - a.likes).slice(0, 24),
     saved: [...all].filter(c => c.saves).sort((a, b) => b.saves - a.saves).slice(0, 24),
@@ -465,6 +479,7 @@ app.post('/api/launched', async (req, res) => {
       image: /^https:\/\//.test(image || '') ? String(image).slice(0, 300) : '', creator, at: Date.now() })
     saveLaunches()
   }
+  seedLaunches(); const sc = state.coins.get(mint); if (sc) sc.chartAt = 0
   lastTokens = 0
   res.json({ ok: true })
 })

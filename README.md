@@ -14,6 +14,12 @@
 Trades go straight to Pump.fun from the user's own wallet (Phantom, Solflare, Backpack or any Wallet Standard wallet):
 the bonding curve while a coin is on it, its PumpSwap pool after it graduates. Hodlr takes no fee.
 
+## Which coins are shown
+
+By default the deck shows only coins launched through Hodlr's own launch page (`DECK=launches`). A coin joins the deck
+the moment its launch is confirmed on-chain, and its chart fills in from its first trades. Set `DECK=all` on the server to
+bring back the hand-picked list and the live Pump.fun feed described below.
+
 ## Pages
 
 - **Swipe** (`/`): the deck. On desktop, an "up next" list (names and chart shapes only), your session and your bags sit either side.
