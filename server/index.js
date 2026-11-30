@@ -1,4 +1,4 @@
-// Pomo server: serves the app, keeps a live deck of Pump.fun coins and proxies RPC so the key stays private.
+// Hodlr server: serves the app, keeps a live deck of Pump.fun coins and proxies RPC so the key stays private.
 // Coins come from two places: the hand-picked list (always shown) and a live Pump.fun feed. Every feed coin is checked
 // on-chain: its bonding-curve account must exist and belong to the Pump.fun program, so look-alike tokens never get in.
 // The deck endpoint sends only the chart shape (scaled 0..1, no prices). Numbers come from /api/stats, which the app
@@ -76,7 +76,7 @@ async function gt(p, tries = 2) {
     const gap = cg.gapMs - (Date.now() - gtAt)
     if (gap > 0) await wait(gap)
     gtAt = Date.now()
-    const r = await fetch(cg.base + p, { headers: { accept: 'application/json', 'user-agent': 'pomo/1.0', ...cg.headers }, signal: AbortSignal.timeout(12_000) })
+    const r = await fetch(cg.base + p, { headers: { accept: 'application/json', 'user-agent': 'hodlr/1.0', ...cg.headers }, signal: AbortSignal.timeout(12_000) })
     if (r.ok) return r.json()
     if (r.status !== 429 || i === tries - 1) throw new Error((cg.mode === 'free' ? 'geckoterminal ' : 'coingecko ') + r.status)
     await wait(cg.mode === 'pro' ? 2000 : 9000)
@@ -97,7 +97,7 @@ const DATA_DIR = process.env.DATA_DIR || path.join(root, 'data')
 fs.mkdirSync(path.join(DATA_DIR, 'meta'), { recursive: true })
 const TALLY_FILE = process.env.TALLY_FILE || path.join(DATA_DIR, 'tallies.json')
 const LAUNCH_FILE = path.join(DATA_DIR, 'launches.json')
-let launches = [] // coins launched through Pomo: { mint, name, symbol, image, creator, sig, at }
+let launches = [] // coins launched through Hodlr: { mint, name, symbol, image, creator, sig, at }
 try { launches = JSON.parse(fs.readFileSync(LAUNCH_FILE, 'utf8')) } catch {}
 const saveLaunches = () => fs.writeFile(LAUNCH_FILE, JSON.stringify(launches.slice(0, 500)), () => {})
 let tallies = {}
@@ -186,7 +186,7 @@ const poolCoin = (p, tok, prev = {}) => {
 // Candidates come from Pump.fun's own coin lists (free, hundreds of coins). GeckoTerminal's pool lists are the fallback.
 const PF = 'https://frontend-api-v3.pump.fun'
 async function pumpList(qs) {
-  const r = await fetch(`${PF}/coins?${qs}&includeNsfw=false`, { headers: { accept: 'application/json', 'user-agent': 'pomo/1.0', origin: 'https://pump.fun' }, signal: AbortSignal.timeout(12_000) })
+  const r = await fetch(`${PF}/coins?${qs}&includeNsfw=false`, { headers: { accept: 'application/json', 'user-agent': 'hodlr/1.0', origin: 'https://pump.fun' }, signal: AbortSignal.timeout(12_000) })
   if (!r.ok) throw new Error('pump.fun ' + r.status + ' ' + (await r.text().catch(() => '')).slice(0, 120).replace(/\s+/g, ' '))
   const j = await r.json(); return Array.isArray(j) ? j : []
 }
@@ -350,7 +350,7 @@ app.get('/api/coin/:mint', async (req, res) => {
   res.json(pubCoin(c))
 })
 
-// Most liked / most saved / newest launches on Pomo
+// Most liked / most saved / newest launches on Hodlr
 app.get('/api/top', (req, res) => {
   const all = [...state.coins.values()].filter(c => c.chart?.length >= MIN_POINTS).map(pubCoin)
   res.json({
@@ -401,9 +401,9 @@ app.post('/api/metadata', express.json({ limit: '4mb' }), async (req, res) => {
   fs.writeFileSync(path.join(dir, id + '.img'), image)
   const meta = { name, symbol, description, image: `${base(req)}/m/${id}.img`, showName: true, createdOn: base(req), twitter: twitter || undefined, website, _mime: mime }
   fs.writeFileSync(path.join(dir, id + '.json'), JSON.stringify(meta))
-  res.json({ uri: `${base(req)}/m/${id}.json`, image: meta.image, host: 'pomo' })
+  res.json({ uri: `${base(req)}/m/${id}.json`, image: meta.image, host: 'hodlr' })
 })
-// Coin images through Pomo: a coin's own image is often on ipfs.io, which is slow and fails a lot, so try several
+// Coin images through Hodlr: a coin's own image is often on ipfs.io, which is slow and fails a lot, so try several
 // gateways plus DexScreener's copy, keep the first real image on disk, and serve it from here with a long cache.
 const IMG_DIR = path.join(DATA_DIR, 'img'); fs.mkdirSync(IMG_DIR, { recursive: true })
 const GATEWAYS = ['https://ipfs.io/ipfs/', 'https://dweb.link/ipfs/', 'https://gateway.pinata.cloud/ipfs/', 'https://w3s.link/ipfs/', 'https://4everland.io/ipfs/']
@@ -420,7 +420,7 @@ function imgSources(c) {
 async function grabImage(c) {
   for (const u of imgSources(c)) {
     try {
-      const r = await fetch(u, { headers: { 'user-agent': 'pomo/1.0', accept: 'image/*' }, signal: AbortSignal.timeout(8000), redirect: 'follow' })
+      const r = await fetch(u, { headers: { 'user-agent': 'hodlr/1.0', accept: 'image/*' }, signal: AbortSignal.timeout(8000), redirect: 'follow' })
       const type = (r.headers.get('content-type') || '').split(';')[0]
       if (!r.ok || !/^image\/(png|jpeg|jpg|gif|webp|avif|svg\+xml)$/.test(type)) continue
       const buf = Buffer.from(await r.arrayBuffer())
@@ -510,7 +510,7 @@ app.use(express.static(path.join(root, 'dist'), { index: 'index.html', maxAge: '
 app.get(/^\/(?!api|m\/).*/, (req, res) => res.sendFile(path.join(root, 'dist', 'index.html')))
 
 app.listen(PORT, () => {
-  console.log(`pomo on :${PORT}, ${listed().length} hand-picked coins, live feed ${FEED ? 'on' : 'off'}`)
+  console.log(`hodlr on :${PORT}, ${listed().length} hand-picked coins, live feed ${FEED ? 'on' : 'off'}`)
   if (!process.env.RPC_URL) console.warn('RPC_URL not set: using the public mainnet RPC, which is slow and rate limited')
 })
 setupCoinGecko().catch(e => { cg.error = e.message }).finally(() => { console.log('chart data:', cg.mode, cg.plan || '', cg.rpm || ''); loop(); setInterval(loop, 7000) })

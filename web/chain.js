@@ -1,4 +1,4 @@
-// Wallet connection and Pump.fun trades for Pomo (Solana mainnet).
+// Wallet connection and Pump.fun trades for Hodlr (Solana mainnet).
 // Transactions are built with Pump's SDK, signed in the user's wallet and sent through /api/rpc.
 import { Connection, PublicKey, Keypair } from '@solana/web3.js'
 import { getWallets } from '@wallet-standard/app'

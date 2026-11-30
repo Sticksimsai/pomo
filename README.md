@@ -1,6 +1,6 @@
-# pomo
+# hodlr
 
-**Pick One, Move On.** The opposite of FOMO, for Pump.fun: one coin at a time, chart only, no number-chasing.
+**Pick One, Hold On.** The opposite of FOMO, for Pump.fun: one coin at a time, chart only, no number-chasing.
 
 - The deck shows each coin's name, ticker, image and its chart shape. No market cap, no price, no % change, no axis.
 - Swipe right (or tap the heart) to like it, which buys at your chosen size. Swipe left (or ✕) for nah. Swipe up to save it for later.
@@ -12,23 +12,23 @@
 - **Bags** lists every coin you hold (live numbers, one-tap sell) and every coin you saved (send it back to the deck).
 
 Trades go straight to Pump.fun from the user's own wallet (Phantom, Solflare, Backpack or any Wallet Standard wallet):
-the bonding curve while a coin is on it, its PumpSwap pool after it graduates. Pomo takes no fee.
+the bonding curve while a coin is on it, its PumpSwap pool after it graduates. Hodlr takes no fee.
 
 ## Pages
 
 - **Swipe** (`/`): the deck. On desktop, an "up next" list (names and chart shapes only), your session and your bags sit either side.
-- **The room** (`/top`): most liked, most saved and coins launched on Pomo, with the community like / nah / save counts. Still no numbers.
+- **The room** (`/top`): most liked, most saved and coins launched on Hodlr, with the community like / nah / save counts. Still no numbers.
 - **Launch** (`/launch`): create a coin on Pump.fun from your own wallet, with an optional first buy in the same transaction.
-  Live preview of how it shows up in the deck. The coin's website is set to its Pomo coin page.
+  Live preview of how it shows up in the deck. The coin's website is set to its Hodlr coin page.
 - **Coin page** (`/coin/<address>`): one coin, shareable. Like / nah / save from there; numbers unlock once you hold it.
 - **Bags** (`/bags`): everything you hold with live numbers, your saved coins and your activity (buys, sells, launches).
 - **How it works** (`/about`).
 
 ## Launching
 
-Image and details go to Pump.fun's own IPFS upload, the same one pump.fun uses. If that upload fails, Pomo hosts them itself,
+Image and details go to Pump.fun's own IPFS upload, the same one pump.fun uses. If that upload fails, Hodlr hosts them itself,
 but only when `DATA_DIR` points at a persistent disk; without one the launch stops before anything is created on-chain, so a
-coin can never end up with an image link that breaks on the next deploy. Pomo takes no fee on launches or trades.
+coin can never end up with an image link that breaks on the next deploy. Hodlr takes no fee on launches or trades.
 
 ## Which coins show up
 
@@ -53,12 +53,12 @@ calls only for coins in your bags. (Anyone can still look a coin up on Pump.fun;
 1. New Blueprint from this repo (`render.yaml`), or any Node 20+ host. No database needed.
 2. Set `RPC_URL` to your Helius mainnet URL in the dashboard. It's used for wallet trades and the on-chain coin check.
 3. Recommended: attach a 1 GB disk (mount path `/var/data`) and set `DATA_DIR=/var/data`. Like / nah / save counts, the list of
-   coins launched on Pomo and any self-hosted coin images then survive deploys.
+   coins launched on Hodlr and any self-hosted coin images then survive deploys.
 4. Optional: `POMO_LIST`, `POMO_BLOCK` and the `FEED_*` settings above.
 
 Prices and stats come from DexScreener. Charts and pool lists come from CoinGecko's on-chain API when `CHART_API_KEY` is set
 (a paid key is detected automatically and the request rate follows your plan; a Demo key works too, more slowly). Without a key
-Pomo falls back to GeckoTerminal's free API, about 30 calls a minute. `/api/status` shows which source and plan are in use.
+Hodlr falls back to GeckoTerminal's free API, about 30 calls a minute. `/api/status` shows which source and plan are in use.
 
 ## Develop
 

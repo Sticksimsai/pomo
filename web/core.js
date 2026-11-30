@@ -102,7 +102,7 @@ export const idRow = c => `<div class="id">${pfp(c)}<div><h2>${esc(c.name)}</h2>
 export const tallyHTML = c => `<div class="tally" data-tally="${esc(c.mint)}">
   <span class="tb like" title="Likes"><i>${ICON.r}</i>${kfmt(c.likes)}</span>
   <span class="tb nah" title="Nahs"><i>${ICON.l}</i>${kfmt(c.nahs)}</span>
-  ${c.saves ? `<span class="tb save" title="Saves"><i>${ICON.u}</i>${kfmt(c.saves)}</span>` : ''}${c.launched ? '<span class="tb new">launched on pomo</span>' : ''}</div>`
+  ${c.saves ? `<span class="tb save" title="Saves"><i>${ICON.u}</i>${kfmt(c.saves)}</span>` : ''}${c.launched ? '<span class="tb new">launched on hodlr</span>' : ''}</div>`
 
 // community tallies: likes count once a buy confirms, nahs and saves straight away
 export function tally(mint, dir) {

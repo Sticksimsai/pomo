@@ -1,8 +1,8 @@
 {
-  "name": "pomo",
+  "name": "hodlr",
   "version": "1.0.0",
   "private": true,
-  "description": "Pomo: swipe through Pump.fun coins. Chart only, stats once you're in.",
+  "description": "Hodlr: swipe through Pump.fun coins. Chart only, stats once you're in.",
   "type": "module",
   "engines": {
     "node": ">=20"

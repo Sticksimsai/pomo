@@ -14,9 +14,9 @@ const drawMinis = root => root.querySelectorAll('[data-chart]').forEach(box => {
 let topTab = 'liked', topData = null
 export async function showTop() {
   const el = $('#page-top')
-  el.innerHTML = `<div class="ph"><h1 class="disp">the room</h1><p>What everyone on Pomo is liking, saving and launching. Still no numbers here: open a coin and get in to see them.</p></div>
+  el.innerHTML = `<div class="ph"><h1 class="disp">the room</h1><p>What everyone on Hodlr is liking, saving and launching. Still no numbers here: open a coin and get in to see them.</p></div>
     <div class="totals" id="totals"></div>
-    <div class="tabs" role="tablist">${[['liked', 'Most liked'], ['saved', 'Most saved'], ['launches', 'Launched on Pomo']].map(([k, l]) => `<button role="tab" type="button" data-top="${k}" aria-selected="${topTab === k}">${l}</button>`).join('')}</div>
+    <div class="tabs" role="tablist">${[['liked', 'Most liked'], ['saved', 'Most saved'], ['launches', 'Launched on Hodlr']].map(([k, l]) => `<button role="tab" type="button" data-top="${k}" aria-selected="${topTab === k}">${l}</button>`).join('')}</div>
     <div class="mgrid" id="topGrid"><div class="empty-s"><i class="spin"></i></div></div>`
   kinetic(el.querySelector('.ph h1'))
   try { topData = await (await fetch('/api/top')).json() } catch { topData = null }
@@ -30,7 +30,7 @@ function drawTop() {
   const list = topData[topTab] || []
   for (const c of list) if (!byMint(c.mint)) extra.set(c.mint, c)
   $('#topGrid').innerHTML = list.length ? list.map((c, i) => mini(c, i)).join('')
-    : `<div class="empty-s"><b>nothing yet</b><span>${topTab === 'launches' ? 'Be the first to launch a coin on Pomo.' : 'Start swiping and this fills up.'}</span><a class="pill" href="${topTab === 'launches' ? '/launch' : '/'}" data-link>${topTab === 'launches' ? 'Launch a coin' : 'Start swiping'}</a></div>`
+    : `<div class="empty-s"><b>nothing yet</b><span>${topTab === 'launches' ? 'Be the first to launch a coin on Hodlr.' : 'Start swiping and this fills up.'}</span><a class="pill" href="${topTab === 'launches' ? '/launch' : '/'}" data-link>${topTab === 'launches' ? 'Launch a coin' : 'Start swiping'}</a></div>`
   requestAnimationFrame(() => drawMinis($('#topGrid')))
 }
 
@@ -85,7 +85,7 @@ export function showBags() {
   for (const b of held) { inSol += b.sol; const n = bagNums(b.mint); if (n) { val += b.sol * (1 + n.pnl / 100); priced++ } }
   const all = priced === held.length && held.length, pnl = inSol ? (val / inSol - 1) * 100 : 0
   el.innerHTML = `<div class="ph"><h1 class="disp">your bags</h1><p>Everything you're in, with the numbers. Coins you saved wait here too.</p></div>
-    ${!chain.address() ? `<div class="cta-card"><b>Connect a wallet</b><span>Your bags live in your own wallet. Pomo never holds your coins.</span><button class="btn ink sm" type="button" data-wallet>Connect</button></div>` : ''}
+    ${!chain.address() ? `<div class="cta-card"><b>Connect a wallet</b><span>Your bags live in your own wallet. Hodlr never holds your coins.</span><button class="btn ink sm" type="button" data-wallet>Connect</button></div>` : ''}
     <div class="sumrow">
       <div><small>Holding</small><b class="mono">${held.length}</b></div>
       <div><small>In for</small><b class="mono">${inSol.toFixed(2)} SOL</b></div>
@@ -119,7 +119,7 @@ export function showLaunch() {
   const el = $('#page-launch')
   if (el.dataset.ready) { previewLaunch(); return }
   el.dataset.ready = 1
-  el.innerHTML = `<div class="ph"><h1 class="disp">launch it</h1><p>Your coin goes live on Pump.fun and straight into the Pomo deck, where people see the chart and nothing else.</p></div>
+  el.innerHTML = `<div class="ph"><h1 class="disp">launch it</h1><p>Your coin goes live on Pump.fun and straight into the Hodlr deck, where people see the chart and nothing else.</p></div>
   <div class="lgrid">
     <form id="lform" class="lform" autocomplete="off" novalidate>
       <div class="fimg">
@@ -136,7 +136,7 @@ export function showLaunch() {
         <div class="sizes" id="ldev">${[0, 0.1, 0.25, 0.5, 1].map(v => `<button type="button" data-dev="${v}" aria-pressed="${L.dev === v}">${v ? v + ' SOL' : 'None'}</button>`).join('')}</div></div>
       <div class="costs mono" id="lcost"></div>
       <button class="btn go big" type="submit" id="lgo">Launch on Pump.fun</button>
-      <p class="mute small">Your coin is created on Pump.fun from your own wallet. Your Pomo coin page is set as its website. Pomo takes no fee.</p>
+      <p class="mute small">Your coin is created on Pump.fun from your own wallet. Your Hodlr coin page is set as its website. Hodlr takes no fee.</p>
     </form>
     <div class="lprev">
       <small class="mute">How it shows up in the deck</small>
@@ -198,9 +198,9 @@ async function launch() {
     const url = `${location.origin}/coin/${mint}`
     $('#lovh').textContent = `$${L.symbol} is live`
     burstAt($('#lovh'), { n: 22, spread: 300 })
-    $('#lovx').innerHTML = `<p class="mute">It's on Pump.fun now and joins the Pomo deck as soon as its chart has a few trades.</p>
+    $('#lovx').innerHTML = `<p class="mute">It's on Pump.fun now and joins the Hodlr deck as soon as its chart has a few trades.</p>
       <div class="row"><a class="btn ink" href="/coin/${mint}" data-link data-closeov>Open coin page</a><button class="btn ghost" type="button" data-copy="${esc(url)}">Copy link</button></div>
-      <div class="links"><a href="https://x.com/intent/post?text=${encodeURIComponent(`$${L.symbol} just launched on pomo. pick one, move on.\n${url}`)}" target="_blank" rel="noopener">${ICON.x}Post it</a><a href="https://pump.fun/coin/${mint}" target="_blank" rel="noopener">Pump.fun</a><a href="https://solscan.io/tx/${esc(sig)}" target="_blank" rel="noopener">Transaction</a></div>`
+      <div class="links"><a href="https://x.com/intent/post?text=${encodeURIComponent(`$${L.symbol} just launched on hodlr. pick one, hold on.\n${url}`)}" target="_blank" rel="noopener">${ICON.x}Post it</a><a href="https://pump.fun/coin/${mint}" target="_blank" rel="noopener">Pump.fun</a><a href="https://solscan.io/tx/${esc(sig)}" target="_blank" rel="noopener">Transaction</a></div>`
     Object.assign(L, { image: null, name: '', symbol: '', desc: '', x: '' }); delete $('#page-launch').dataset.ready
   } catch (e) {
     const k = li.findIndex(l => l.className === 'run'); if (k >= 0) li[k].className = 'err'
@@ -211,22 +211,22 @@ async function launch() {
 // ---------- About
 export function showAbout() {
   const el = $('#page-about'); if (el.dataset.ready) return; el.dataset.ready = 1
-  el.innerHTML = `<section class="hero"><div class="hero-wm" id="heroWm" role="img" aria-label="pomo"></div><h1 class="disp">pick one,<br>move on.</h1>
-    <p>Pulse trading turned memecoins into a hundred tabs, a hundred numbers and no conviction. Pomo goes back to basics: one coin, one chart, one decision.</p>
+  el.innerHTML = `<section class="hero"><div class="hero-wm" id="heroWm" role="img" aria-label="hodlr"></div><h1 class="disp">pick one,<br>hold on.</h1>
+    <p>Pulse trading turned memecoins into a hundred tabs, a hundred numbers and no conviction. Hodlr goes back to basics: one coin, one chart, one decision.</p>
     <div class="row2"><a class="btn go" href="/" data-link>Start swiping</a><a class="btn ghost" href="/launch" data-link>Launch a coin</a></div></section>
   <section class="three">
     <div><span class="n disp">1</span><b>See the chart</b><p>Each card shows the coin and the shape of its chart. No market cap, no volume, no percentage to chase.</p></div>
     <div><span class="n disp">2</span><b>Like it or don't</b><p>Swipe right to like it, which buys at the size you picked, straight on Pump.fun. Left for nah. Up to save it for later.</p></div>
-    <div><span class="n disp">3</span><b>Then the numbers</b><p>Once you're in, the card flips: your profit or loss, market cap, volume, buys and sells. Then move on to the next one.</p></div>
+    <div><span class="n disp">3</span><b>Then the numbers</b><p>Once you're in, the card flips: your profit or loss, market cap, volume, buys and sells. Hold the ones you believe in, pass on the rest.</p></div>
   </section>
   <section class="faq"><h2 class="disp">the rules</h2>
     <details open><summary>Where do the coins come from?</summary><p>The busiest Pump.fun coins, refreshed every few minutes, plus coins launched here. Every coin is checked on-chain to be a real Pump.fun coin, so copycat tokens never show up.</p></details>
-    <details><summary>Who holds my money?</summary><p>You do. Every buy, sell and launch is signed in your own wallet and goes straight to Pump.fun. Pomo never holds funds.</p></details>
-    <details><summary>What does Pomo charge?</summary><p>Nothing. Pump.fun's own trading fees and Solana network fees apply as normal.</p></details>
+    <details><summary>Who holds my money?</summary><p>You do. Every buy, sell and launch is signed in your own wallet and goes straight to Pump.fun. Hodlr never holds funds.</p></details>
+    <details><summary>What does Hodlr charge?</summary><p>Nothing. Pump.fun's own trading fees and Solana network fees apply as normal.</p></details>
     <details><summary>Why hide the numbers?</summary><p>Because the numbers are what make you rotate. Deciding from the chart alone keeps you on one coin at a time.</p></details>
-    <details><summary>What do the bubbles on a card mean?</summary><p>How many people on Pomo liked (bought), passed on and saved that coin. One count per person, coin and direction per day.</p></details>
+    <details><summary>What do the bubbles on a card mean?</summary><p>How many people on Hodlr liked (bought), passed on and saved that coin. One count per person, coin and direction per day.</p></details>
   </section>
-  <p class="mute small center-t">Memecoins are extremely risky and most go to zero. Nothing on Pomo is financial advice.</p>`
+  <p class="mute small center-t">Memecoins are extremely risky and most go to zero. Nothing on Hodlr is financial advice.</p>`
   kinetic(el.querySelector('.hero h1'))
   fetch('/wordmark.svg').then(r => r.text()).then(svg => {
     const vb = /viewBox="([^"]+)"/.exec(svg)?.[1], paths = svg.match(/<path[^>]*\/>/g) || []
@@ -248,7 +248,7 @@ export function initPages() {
     if (t.dataset.bsell) { const m = t.dataset.bsell; t.disabled = true; sellCoin(m).then(showBags).catch(err => { t.disabled = false; toast(errMsg(err), { err: true }) }) }
     if (t.dataset.unsave) { const m = t.dataset.unsave; delete saved[m]; store(); pin(m); history.pushState(null, '', '/'); emit('route') }
     if (t.dataset.drop) { delete saved[t.dataset.drop]; store(); showBags() }
-    if (t.dataset.share) { const c = byMint(t.dataset.share); window.open(`https://x.com/intent/post?text=${encodeURIComponent(`$${c?.symbol || ''} on pomo. just the chart.\n${location.origin}/coin/${t.dataset.share}`)}`, '_blank', 'noopener') }
+    if (t.dataset.share) { const c = byMint(t.dataset.share); window.open(`https://x.com/intent/post?text=${encodeURIComponent(`$${c?.symbol || ''} on hodlr. just the chart.\n${location.origin}/coin/${t.dataset.share}`)}`, '_blank', 'noopener') }
     if ('closeov' in t.dataset) $('#lov').hidden = true
   })
   on('bags', () => { const p = document.body.dataset.page; if (p === 'bags') showBags(); if (p === 'coin' && coinMint && byMint(coinMint)) drawCoin(byMint(coinMint)) })
