@@ -3,7 +3,7 @@ import { $, $$, S, bags, on, emit, chain, refreshBal, renderWallet, openWallet, 
 import { initSwipe, render, nextCoin, sellFromCard, renderSizes, tickRevealed } from './swipe.js'
 import { initPages, showTop, showCoin, showBags, showLaunch, showAbout, refreshPage } from './pages.js'
 
-const TITLES = { swipe: 'hodlr · pick one, hold on', top: 'The room · hodlr', launch: 'Launch a coin · hodlr', bags: 'Your bags · hodlr', about: 'How it works · hodlr', coin: 'hodlr' }
+const TITLES = { swipe: 'hodlr · no more one-night pumps', top: 'The room · hodlr', launch: 'Launch a coin · hodlr', bags: 'Your bags · hodlr', about: 'How it works · hodlr', coin: 'hodlr' }
 function route() {
   const p = location.pathname
   const m = /^\/coin\/([1-9A-HJ-NP-Za-km-z]{32,44})\/?$/.exec(p)

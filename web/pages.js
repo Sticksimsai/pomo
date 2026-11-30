@@ -200,7 +200,7 @@ async function launch() {
     burstAt($('#lovh'), { n: 22, spread: 300 })
     $('#lovx').innerHTML = `<p class="mute">It's on Pump.fun now and joins the Hodlr deck as soon as its chart has a few trades.</p>
       <div class="row"><a class="btn ink" href="/coin/${mint}" data-link data-closeov>Open coin page</a><button class="btn ghost" type="button" data-copy="${esc(url)}">Copy link</button></div>
-      <div class="links"><a href="https://x.com/intent/post?text=${encodeURIComponent(`$${L.symbol} just launched on hodlr. pick one, hold on.\n${url}`)}" target="_blank" rel="noopener">${ICON.x}Post it</a><a href="https://pump.fun/coin/${mint}" target="_blank" rel="noopener">Pump.fun</a><a href="https://solscan.io/tx/${esc(sig)}" target="_blank" rel="noopener">Transaction</a></div>`
+      <div class="links"><a href="https://x.com/intent/post?text=${encodeURIComponent(`$${L.symbol} just launched on hodlr. no more one-night pumps.\n${url}`)}" target="_blank" rel="noopener">${ICON.x}Post it</a><a href="https://pump.fun/coin/${mint}" target="_blank" rel="noopener">Pump.fun</a><a href="https://solscan.io/tx/${esc(sig)}" target="_blank" rel="noopener">Transaction</a></div>`
     Object.assign(L, { image: null, name: '', symbol: '', desc: '', x: '' }); delete $('#page-launch').dataset.ready
   } catch (e) {
     const k = li.findIndex(l => l.className === 'run'); if (k >= 0) li[k].className = 'err'
@@ -211,7 +211,7 @@ async function launch() {
 // ---------- About
 export function showAbout() {
   const el = $('#page-about'); if (el.dataset.ready) return; el.dataset.ready = 1
-  el.innerHTML = `<section class="hero"><div class="hero-wm" id="heroWm" role="img" aria-label="hodlr"></div><h1 class="disp">pick one,<br>hold on.</h1>
+  el.innerHTML = `<section class="hero"><div class="hero-wm" id="heroWm" role="img" aria-label="hodlr"></div><h1 class="disp">no more<br>one-night pumps.</h1>
     <p>Pulse trading turned memecoins into a hundred tabs, a hundred numbers and no conviction. Hodlr goes back to basics: one coin, one chart, one decision.</p>
     <div class="row2"><a class="btn go" href="/" data-link>Start swiping</a><a class="btn ghost" href="/launch" data-link>Launch a coin</a></div></section>
   <section class="three">
