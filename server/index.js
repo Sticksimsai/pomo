@@ -27,6 +27,8 @@ const connection = new Connection(RPC_URL, 'confirmed')
 // Live feed rules. FEED=off shows only the hand-picked list.
 // DECK=launches (default): the deck is only coins launched through Hodlr's own launch page.
 // DECK=all brings back the hand-picked list and the live Pump.fun feed.
+// Hodlr's own coin: always in the deck (first) once it is live on Pump.fun, wherever it was launched from
+const OFFICIAL = (process.env.OFFICIAL_MINT || 'H7ZkwjP4aXT1pztYkGKAuk24JxJtWjqWvk4kBGydpump').trim()
 const ONLY_LAUNCHES = (process.env.DECK || 'launches') !== 'all'
 const FEED = !ONLY_LAUNCHES && process.env.FEED !== 'off'
 const RULES = {
@@ -90,7 +92,7 @@ const num = v => Number(v) || 0
 const state = { coins: new Map(), feed: new Set(), solUsd: 0, updated: 0, error: null, feedAt: 0, feedError: null, rejected: 0 }
 const asked = new Map() // mint -> last time someone holding it asked for stats, so those prices stay fresh
 const launchedRecent = () => launches.filter(l => Date.now() - l.at < 3 * 864e5).map(l => l.mint)
-const keep = () => new Set([...listed(), ...(ONLY_LAUNCHES ? [] : state.feed), ...(ONLY_LAUNCHES ? launches.map(l => l.mint) : launchedRecent()), ...[...asked].filter(([, t]) => Date.now() - t < 5 * 60_000).map(([m]) => m)].filter(m => !BLOCK.has(m)))
+const keep = () => new Set([...(OFFICIAL ? [OFFICIAL] : []), ...listed(), ...(ONLY_LAUNCHES ? [] : state.feed), ...(ONLY_LAUNCHES ? launches.map(l => l.mint) : launchedRecent()), ...[...asked].filter(([, t]) => Date.now() - t < 5 * 60_000).map(([m]) => m)].filter(m => !BLOCK.has(m)))
 
 // ---------- swipe tallies: likes (counted once a buy confirms), nahs and saves.
 // Kept in memory and saved to a small file. On Render the file resets on each deploy unless a disk is attached (TALLY_FILE).
@@ -119,6 +121,12 @@ const tallyOf = m => ({ likes: tallies[m]?.r || 0, nahs: tallies[m]?.l || 0, sav
 const DS = 'https://api.dexscreener.com/tokens/v1/solana/'
 // A launched coin goes into the deck at once: identity from its launch record, chart from its bonding curve
 function seedLaunches() {
+  // the official coin goes in once it exists on Pump.fun; DexScreener fills in its name and image after its first trades
+  if (OFFICIAL && !state.coins.has(OFFICIAL) && verified.get(OFFICIAL)) {
+    let poolId = ''
+    try { poolId = bondingCurvePda(new PublicKey(OFFICIAL)).toBase58() } catch {}
+    state.coins.set(OFFICIAL, { mint: OFFICIAL, name: 'Hodlr', symbol: 'HODLR', image: '', poolId, dex: 'pump-fun', createdAt: Date.now(), chart: [], official: true })
+  }
   for (const l of launches) {
     if (BLOCK.has(l.mint) || state.coins.has(l.mint)) continue
     let poolId = ''
@@ -127,6 +135,7 @@ function seedLaunches() {
   }
 }
 async function refreshTokens() {
+  if (OFFICIAL && !verified.get(OFFICIAL)) { verified.delete(OFFICIAL); await isPumpCoin([OFFICIAL]).catch(() => []) }
   seedLaunches()
   const ok = keep()
   for (const m of [...state.coins.keys()]) if (!ok.has(m)) state.coins.delete(m)
@@ -144,7 +153,7 @@ async function refreshTokens() {
       if (!pick) continue
       const prev = state.coins.get(mint) || {}
       state.coins.set(mint, {
-        ...prev, mint, name: prev.name || pick.baseToken.name, symbol: prev.symbol || pick.baseToken.symbol,
+        ...prev, mint, name: (prev.official ? pick.baseToken.name : prev.name) || pick.baseToken.name, symbol: (prev.official ? pick.baseToken.symbol : prev.symbol) || pick.baseToken.symbol,
         image: prev.image || pick.info?.imageUrl || '', dsImage: pick.info?.imageUrl || prev.dsImage || '',
         priceUsd: num(pick.priceUsd), mcUsd: num(pick.marketCap) || num(pick.fdv), vol24: num(pick.volume?.h24),
         poolId: (/pumpswap/i.test(pick.dexId || '') ? pick.pairAddress : prev.poolId) || pick.pairAddress, dex: pick.dexId, createdAt: prev.createdAt || pick.pairCreatedAt || 0,
@@ -323,9 +332,11 @@ async function loop() {
 // ---------- API
 // The deck: identity and chart shape only. No price, market cap, volume or change.
 app.get('/api/deck', (req, res) => {
-  const coins = ONLY_LAUNCHES
+  let coins = ONLY_LAUNCHES
     ? launches.filter(l => state.coins.has(l.mint) && !BLOCK.has(l.mint)).map(l => pubCoin(state.coins.get(l.mint)))
     : [...state.coins.values()].filter(c => c.chart?.length >= MIN_POINTS).map(pubCoin)
+  const off = OFFICIAL && state.coins.get(OFFICIAL)
+  if (off) coins = [{ ...pubCoin(off), official: true }, ...coins.filter(c => c.mint !== OFFICIAL)]
   res.json({ updated: state.updated, coins })
 })
 

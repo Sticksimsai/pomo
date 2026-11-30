@@ -16,6 +16,9 @@ the bonding curve while a coin is on it, its PumpSwap pool after it graduates. H
 
 ## Which coins are shown
 
+Hodlr's own coin (`OFFICIAL_MINT`, set in `server/index.js` by default) is always first in the deck once it is live on
+Pump.fun, wherever it was launched from, and its address sits in the copyable CA bar at the top of every page (`web/index.html`).
+
 By default the deck shows only coins launched through Hodlr's own launch page (`DECK=launches`). A coin joins the deck
 the moment its launch is confirmed on-chain, and its chart fills in from its first trades. Set `DECK=all` on the server to
 bring back the hand-picked list and the live Pump.fun feed described below.

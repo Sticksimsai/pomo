@@ -379,3 +379,11 @@ svg.drawing .dt{opacity:0;animation:popIn .5s cubic-bezier(.34,1.8,.64,1) 1.35s 
 .likeb.hot{animation:none}
 .card [data-chart]{position:relative}
 .empty a.pill{color:inherit;text-decoration:none}
+
+.cabar{display:flex;align-items:center;justify-content:center;gap:10px;padding:7px 14px;background:#2bff88;color:#000;font-size:13px;position:relative;z-index:16}
+.cabar .cal{font-weight:800;letter-spacing:.08em;font-size:11px;background:#000;color:#2bff88;border-radius:6px;padding:3px 7px}
+.caaddr{display:inline-flex;align-items:center;gap:7px;border:0;background:rgba(0,0,0,.08);color:#000;border-radius:8px;padding:5px 10px;font:600 13px "JetBrains Mono",ui-monospace,monospace;cursor:pointer;transition:background .15s,transform .15s}
+.caaddr:hover{background:rgba(0,0,0,.16)}.caaddr:active{transform:scale(.97)}
+.caaddr .short{display:none}.caaddr .cp{font:700 12px "Geist Sans",system-ui,sans-serif}
+.cabar .cal2{color:#000;font-weight:700;font-size:12px;text-decoration:underline;text-underline-offset:2px}
+@media (max-width:760px){.caaddr .full{display:none}.caaddr .short{display:inline}.cabar{gap:8px}}
