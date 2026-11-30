@@ -1,4 +1,5 @@
-@import "@fontsource/climate-crisis/400.css";
+@import "@fontsource/outfit/700.css";
+@import "@fontsource/outfit/800.css";
 @import "@fontsource/geist-sans/400.css";
 @import "@fontsource/geist-sans/500.css";
 @import "@fontsource/geist-sans/600.css";
@@ -6,7 +7,7 @@
 @import "@fontsource/jetbrains-mono/700.css";
 
 :root{--bg:#000;--card:#0d0d0d;--card2:#111;--ink:#fff;--mute:#8a8a8a;--line:#232323;--g:#2bff88;--up:#2bff88;--dn:#bdbdbd;--r:28px;
-  --disp:"Climate Crisis","Geist Sans",system-ui,sans-serif}
+  --disp:"Outfit","Geist Sans",system-ui,sans-serif}
 *{box-sizing:border-box;min-width:0}
 [hidden]{display:none!important}
 html,body{height:100%}
@@ -57,7 +58,7 @@ a.qi:hover{background:#0e0e0e}
 .promo{display:grid;gap:4px;margin-top:24px;padding:18px;border-radius:20px;background:var(--g);color:#000;text-decoration:none;transition:transform .15s}
 .promo:hover{transform:translateY(-2px)}.promo b{font-size:20px}.promo span{font-size:13px;font-weight:500}
 .mute{color:var(--mute)}.small{font-size:12px}.center-t{text-align:center}.pad{padding:12px 4px}
-.disp{font-family:var(--disp);font-weight:400;letter-spacing:-.01em}
+.disp{font-family:var(--disp);font-weight:800;letter-spacing:-.035em}
 .stack{position:relative;flex:1;perspective:1400px}
 
 /* cards */
@@ -359,7 +360,7 @@ svg.drawing .dt{opacity:0;animation:popIn .5s cubic-bezier(.34,1.8,.64,1) 1.35s 
 @keyframes promo{50%{box-shadow:0 0 0 6px rgba(43,255,136,.12),0 20px 50px -20px rgba(43,255,136,.7)}}
 
 /* About: the wordmark letters drop in */
-.hero-wm{height:auto;width:min(380px,70vw)}.hero-wm svg{display:block;width:100%;overflow:visible}
+.hero-wm{height:auto;width:min(150px,34vw)}.hero-wm img{display:block;width:100%;animation:lockpop .9s cubic-bezier(.2,1.6,.4,1) both}@keyframes lockpop{0%{transform:translateY(-40px) scale(.6);opacity:0}100%{transform:none;opacity:1}}.hero-wm svg{display:block;width:100%;overflow:visible}
 .ltr{transform-box:fill-box;transform-origin:50% 100%;opacity:0;animation:drop .9s cubic-bezier(.34,1.56,.64,1) calc(.1s + var(--i) * .1s) forwards}
 .ltr:nth-child(4){animation:drop .9s cubic-bezier(.34,1.56,.64,1) .4s forwards,opop .6s ease 1.15s}
 @keyframes drop{from{opacity:0;transform:translateY(-220px) rotate(-14deg)}to{opacity:1;transform:none}}

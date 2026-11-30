@@ -228,10 +228,7 @@ export function showAbout() {
   </section>
   <p class="mute small center-t">Memecoins are extremely risky and most go to zero. Nothing on Hodlr is financial advice.</p>`
   kinetic(el.querySelector('.hero h1'))
-  fetch('/wordmark.svg').then(r => r.text()).then(svg => {
-    const vb = /viewBox="([^"]+)"/.exec(svg)?.[1], paths = svg.match(/<path[^>]*\/>/g) || []
-    $('#heroWm').innerHTML = `<svg viewBox="${vb}">${paths.map((p, i) => `<g class="ltr" style="--i:${i}">${p}</g>`).join('')}</svg>`
-  }).catch(() => { $('#heroWm').innerHTML = '<img src="/wordmark.svg" alt="">' })
+  $('#heroWm').innerHTML = '<img src="/stacked.svg" alt="">'
   el.querySelectorAll('.three > div').forEach((d, i) => { d.classList.add('rise'); d.style.setProperty('--i', i + 3) })
 }
 
