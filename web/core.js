@@ -96,7 +96,8 @@ export const drawCharts = (root, o = {}) => root.querySelectorAll('[data-chart]'
   box.innerHTML = chartSVG(c, box.clientWidth || 300, box.clientHeight || 120, { ...o, ...(box.dataset.thin ? { thin: 1, grid: false, top: 6, bot: 6, pad: 4 } : {}) })
 })
 
-export const pfp = (c, cls = 'pf') => `<span class="${cls}">${c.image ? `<img src="${esc(c.image)}" alt="" draggable="false" referrerpolicy="no-referrer" loading="lazy">` : esc((c.symbol || '?').slice(0, 2))}</span>`
+const imgSrc = c => c.image ? (/^(data:|\/)/.test(c.image) || !c.mint || c.mint === 'preview' ? c.image : '/img/' + c.mint) : ''
+export const pfp = (c, cls = 'pf') => { const src = imgSrc(c), ini = esc((c.symbol || '?').slice(0, 2)); return `<span class="${cls}">${src ? `<img src="${esc(src)}" alt="" draggable="false" referrerpolicy="no-referrer" loading="lazy" onerror="this.replaceWith(document.createTextNode('${ini.replace(/'/g, '')}'))">` : ini}</span>` }
 export const idRow = c => `<div class="id">${pfp(c)}<div><h2>${esc(c.name)}</h2><span class="tk">$${esc(c.symbol)}</span></div></div>`
 export const tallyHTML = c => `<div class="tally" data-tally="${esc(c.mint)}">
   <span class="tb like" title="Likes"><i>${ICON.r}</i>${kfmt(c.likes)}</span>

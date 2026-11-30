@@ -132,7 +132,7 @@ async function refreshTokens() {
       const prev = state.coins.get(mint) || {}
       state.coins.set(mint, {
         ...prev, mint, name: prev.name || pick.baseToken.name, symbol: prev.symbol || pick.baseToken.symbol,
-        image: prev.image || pick.info?.imageUrl || '',
+        image: prev.image || pick.info?.imageUrl || '', dsImage: pick.info?.imageUrl || prev.dsImage || '',
         priceUsd: num(pick.priceUsd), mcUsd: num(pick.marketCap) || num(pick.fdv), vol24: num(pick.volume?.h24),
         poolId: prev.poolId || pick.pairAddress, dex: pick.dexId, createdAt: prev.createdAt || pick.pairCreatedAt || 0,
         chg1: num(pick.priceChange?.h1), chg24: num(pick.priceChange?.h24),
@@ -328,7 +328,7 @@ app.get('/api/stats/:mint', (req, res) => {
   })
 })
 
-const pubCoin = c => ({ mint: c.mint, name: c.name, symbol: c.symbol, image: c.image, chart: c.chart || [], ...tallyOf(c.mint),
+const pubCoin = c => ({ mint: c.mint, name: c.name, symbol: c.symbol, image: c.image || c.dsImage ? '/img/' + c.mint : '', chart: c.chart || [], ...tallyOf(c.mint),
   launched: launches.some(l => l.mint === c.mint) })
 
 // One coin by address, for the coin page. Identity, chart shape and tallies only: numbers stay behind /api/stats.
@@ -402,6 +402,46 @@ app.post('/api/metadata', express.json({ limit: '4mb' }), async (req, res) => {
   const meta = { name, symbol, description, image: `${base(req)}/m/${id}.img`, showName: true, createdOn: base(req), twitter: twitter || undefined, website, _mime: mime }
   fs.writeFileSync(path.join(dir, id + '.json'), JSON.stringify(meta))
   res.json({ uri: `${base(req)}/m/${id}.json`, image: meta.image, host: 'pomo' })
+})
+// Coin images through Pomo: a coin's own image is often on ipfs.io, which is slow and fails a lot, so try several
+// gateways plus DexScreener's copy, keep the first real image on disk, and serve it from here with a long cache.
+const IMG_DIR = path.join(DATA_DIR, 'img'); fs.mkdirSync(IMG_DIR, { recursive: true })
+const GATEWAYS = ['https://ipfs.io/ipfs/', 'https://dweb.link/ipfs/', 'https://gateway.pinata.cloud/ipfs/', 'https://w3s.link/ipfs/', 'https://4everland.io/ipfs/']
+const imgMiss = new Map(), imgBusy = new Map()
+function imgSources(c) {
+  const out = []
+  for (const u of [c.image, c.dsImage]) {
+    if (!/^https:\/\//.test(u || '')) continue
+    const cid = /\/ipfs\/([A-Za-z0-9]{40,})/.exec(u)?.[1] || /^https:\/\/([a-z0-9]{50,})\.ipfs\./.exec(u)?.[1]
+    if (cid) GATEWAYS.forEach(g => out.push(g + cid)); else out.push(u)
+  }
+  return [...new Set(out)]
+}
+async function grabImage(c) {
+  for (const u of imgSources(c)) {
+    try {
+      const r = await fetch(u, { headers: { 'user-agent': 'pomo/1.0', accept: 'image/*' }, signal: AbortSignal.timeout(8000), redirect: 'follow' })
+      const type = (r.headers.get('content-type') || '').split(';')[0]
+      if (!r.ok || !/^image\/(png|jpeg|jpg|gif|webp|avif|svg\+xml)$/.test(type)) continue
+      const buf = Buffer.from(await r.arrayBuffer())
+      if (buf.length < 64 || buf.length > 4_000_000) continue
+      fs.writeFileSync(path.join(IMG_DIR, c.mint + '.bin'), buf); fs.writeFileSync(path.join(IMG_DIR, c.mint + '.type'), type)
+      return true
+    } catch {}
+  }
+  return false
+}
+app.get('/img/:mint', async (req, res) => {
+  const mint = req.params.mint
+  if (!B58.test(mint)) return res.sendStatus(404)
+  const file = path.join(IMG_DIR, mint + '.bin')
+  const send = () => { res.set('cache-control', 'public, max-age=86400').type(fs.readFileSync(path.join(IMG_DIR, mint + '.type'), 'utf8')); res.sendFile(file) }
+  if (fs.existsSync(file)) return send()
+  const c = state.coins.get(mint) || launches.find(l => l.mint === mint)
+  if (!c || Date.now() - (imgMiss.get(mint) || 0) < 600_000) return res.set('cache-control', 'public, max-age=600').sendStatus(404)
+  if (!imgBusy.has(mint)) imgBusy.set(mint, grabImage({ ...c, mint }).finally(() => imgBusy.delete(mint)))
+  if (await imgBusy.get(mint)) return send()
+  imgMiss.set(mint, Date.now()); res.set('cache-control', 'public, max-age=600').sendStatus(404)
 })
 app.get('/m/:file', (req, res) => {
   const f = /^([A-Za-z0-9_-]{6,20})\.(json|img)$/.exec(req.params.file)
