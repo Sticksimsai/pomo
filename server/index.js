@@ -353,7 +353,7 @@ app.get('/api/stats/:mint', (req, res) => {
   })
 })
 
-const pubCoin = c => ({ mint: c.mint, name: c.name, symbol: c.symbol, image: c.image || c.dsImage ? '/img/' + c.mint : '', chart: c.chart || [], ...tallyOf(c.mint),
+const pubCoin = c => ({ mint: c.mint, name: c.name, symbol: c.symbol, image: c.mint === OFFICIAL ? '/pfp.png' : c.image || c.dsImage ? '/img/' + c.mint : '', chart: c.chart || [], ...tallyOf(c.mint),
   launched: launches.some(l => l.mint === c.mint) })
 
 // One coin by address, for the coin page. Identity, chart shape and tallies only: numbers stay behind /api/stats.
